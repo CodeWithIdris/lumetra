@@ -100,21 +100,17 @@ export function AppShell({ children }: { children: ReactNode }) {
         }`}
       >
         {/* Brand Header */}
-        <div className="flex h-12 items-center justify-between border-b border-slate-200 px-3.5">
+        <div className="flex h-14 items-center justify-between border-b border-slate-200 px-3.5">
           <Link
-            to="/app"
-            className="flex items-center gap-2.5"
+            to="/"
+            className="flex min-w-0 items-center"
             onClick={() => setMobileMenuOpen(false)}
           >
             <img
-              src="/brand/lumetra-icon.png"
-              alt=""
-              className="size-6 rounded object-cover shadow-2xs"
+              src="/brand/lumetra-logo.png"
+              alt="Lumetra"
+              className="h-auto w-[140px] max-w-full"
             />
-            <div className="leading-tight">
-              <div className="text-[13px] font-semibold tracking-tight text-slate-900">Lumetra</div>
-              <div className="text-[11px] text-slate-500 font-normal">Analytical Workspace</div>
-            </div>
           </Link>
           <button
             className="p-1 text-slate-400 hover:text-slate-600 md:hidden"

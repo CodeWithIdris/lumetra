@@ -408,7 +408,7 @@ function PublicHome() {
       </main>
 
       <footer className="home-footer">
-        <Link className="home-logo" to="/">
+        <Link className="home-logo" to="/" aria-label="Lumetra home">
           <img src="/brand/lumetra-logo.png" alt="" />
         </Link>
         <span>Analytical work, made clearer.</span>
