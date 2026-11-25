@@ -87,7 +87,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       {
         name: "description",
         content:
-          "Turn raw data into reliable, understandable insights. Private, in-browser analysis.",
+          "Turn raw data into reliable, understandable insights. Statistical calculations run in your browser; optional AI sends limited context to its provider.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },

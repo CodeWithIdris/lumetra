@@ -44,46 +44,71 @@ export function toNumbers(values: (number | string | null | undefined)[]): {
   return { nums, missing, invalid };
 }
 
-export function mean(xs: number[]): number {
-  if (xs.length === 0) return 0;
-  let m = 0;
-  for (let i = 0; i < xs.length; i++) m += (xs[i]! - m) / (i + 1);
-  return m;
+export function mean(xs: number[]): number | null {
+  let scale = 0;
+  for (const x of xs) {
+    if (Number.isFinite(x)) scale = Math.max(scale, Math.abs(x));
+  }
+  if (scale === 0) return xs.some(Number.isFinite) ? 0 : null;
+
+  let normalizedMean = 0;
+  let n = 0;
+  for (const x of xs) {
+    if (!Number.isFinite(x)) continue;
+    n++;
+    normalizedMean += (x / scale - normalizedMean) / n;
+  }
+  return normalizedMean * scale;
 }
 
 export function median(sorted: number[]): number | null {
-  const n = sorted.length;
+  const values = sorted.filter(Number.isFinite);
+  const n = values.length;
   if (n === 0) return null;
   const mid = Math.floor(n / 2);
-  return n % 2 === 1 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2;
+  return n % 2 === 1 ? values[mid]! : values[mid - 1]! / 2 + values[mid]! / 2;
 }
 
 export function describe(nums: number[], missing = 0, invalid = 0): NumericSummary {
-  const n = nums.length;
+  const values = nums.filter(Number.isFinite);
+  const invalidCount = invalid + nums.length - values.length;
+  const n = values.length;
   if (n === 0)
-    return { n: 0, missing, invalid, mean: null, median: null, min: null, max: null, sd: null };
-  let mean = 0;
+    return {
+      n: 0,
+      missing,
+      invalid: invalidCount,
+      mean: null,
+      median: null,
+      min: null,
+      max: null,
+      sd: null,
+    };
+  let scale = 0;
+  for (const x of values) scale = Math.max(scale, Math.abs(x));
+  let normalizedMean = 0;
   let m2 = 0;
   let min = Infinity;
   let max = -Infinity;
   for (let i = 0; i < n; i++) {
-    const x = nums[i]!;
-    const delta = x - mean;
-    mean += delta / (i + 1);
-    m2 += delta * (x - mean);
+    const x = scale === 0 ? 0 : values[i]! / scale;
+    const delta = x - normalizedMean;
+    normalizedMean += delta / (i + 1);
+    m2 += delta * (x - normalizedMean);
     if (x < min) min = x;
     if (x > max) max = x;
   }
-  const sorted = [...nums].sort((a, b) => a - b);
+  const sorted = [...values].sort((a, b) => a - b);
+  const sd = n < 2 ? null : Math.sqrt(m2 / (n - 1)) * scale;
   return {
     n,
     missing,
-    invalid,
-    mean,
+    invalid: invalidCount,
+    mean: normalizedMean * scale,
     median: median(sorted),
-    min,
-    max,
-    sd: n < 2 ? null : Math.sqrt(m2 / (n - 1)),
+    min: values.length === 0 ? null : Math.min(min * scale, max * scale),
+    max: values.length === 0 ? null : Math.max(min * scale, max * scale),
+    sd: sd !== null && Number.isFinite(sd) ? sd : null,
   };
 }
 
@@ -127,32 +152,33 @@ export const MAX_DISCRETE_BINS = 30;
  * - Otherwise equal-width bins, count by Sturges' rule. Bins are [lower, upper), the last is [lower, upper].
  */
 export function histogram(nums: number[], binCount?: number): HistogramBin[] {
-  if (nums.length === 0) return [];
+  const values = nums.filter(Number.isFinite);
+  if (values.length === 0) return [];
   let min = Infinity;
   let max = -Infinity;
-  for (const x of nums) {
+  for (const x of values) {
     if (x < min) min = x;
     if (x > max) max = x;
   }
   if (min === max) return [{ lower: min, upper: max, count: nums.length, label: fmt(min) }];
   if (
     binCount === undefined &&
-    nums.every(Number.isInteger) &&
+    values.every(Number.isInteger) &&
     max - min + 1 <= MAX_DISCRETE_BINS
   ) {
     const bins: HistogramBin[] = [];
     for (let v = min; v <= max; v++) bins.push({ lower: v, upper: v, count: 0, label: fmt(v) });
-    for (const x of nums) bins[x - min]!.count++;
+    for (const x of values) bins[x - min]!.count++;
     return bins;
   }
-  const k = binCount ?? Math.max(1, Math.ceil(Math.log2(nums.length)) + 1);
+  const k = binCount ?? Math.max(1, Math.ceil(Math.log2(values.length)) + 1);
   const width = (max - min) / k;
   const bins: HistogramBin[] = Array.from({ length: k }, (_, i) => {
     const lower = min + i * width;
     const upper = i === k - 1 ? max : min + (i + 1) * width;
     return { lower, upper, count: 0, label: `${fmt(lower)}–${fmt(upper)}` };
   });
-  for (const x of nums) {
+  for (const x of values) {
     let i = Math.floor((x - min) / width);
     if (i >= k) i = k - 1;
     bins[i]!.count++;

@@ -391,6 +391,22 @@ export function calculateElasticity(
   }
   const meanPrice = mean(validPairs.map(([p]) => p));
   const meanQuantity = mean(validPairs.map(([, q]) => q));
+  if (meanPrice === null || meanQuantity === null) {
+    return {
+      n,
+      missing,
+      invalid,
+      meanPrice: null,
+      meanQuantity: null,
+      slope: null,
+      intercept: null,
+      rSquared: null,
+      pointElasticity: null,
+      arcElasticity: null,
+      classification: "Undefined",
+      interpretation: "Elasticity requires finite price and quantity means.",
+    };
+  }
 
   let sxx = 0,
     sxy = 0,
@@ -790,6 +806,7 @@ export function calculateABTest(
 
   const z = absoluteLift / sePooled;
   const pValue = chiSqUpperP(z * z, 1);
+  const pValueText = pValue?.toFixed(4) ?? "unavailable";
   const margin = 1.96 * seDiff;
   const confidenceInterval95: [number, number] = [absoluteLift - margin, absoluteLift + margin];
   const isSignificant = (pValue ?? 1) < 0.05;
@@ -803,11 +820,11 @@ export function calculateABTest(
     " Statistical significance does not establish practical importance or causality; randomization, independence, and the analysis plan must be appropriate.";
   let recommendation = "";
   if (isSignificant && absoluteLift > 0) {
-    recommendation = `Statistically significant positive absolute lift (${(absoluteLift * 100).toFixed(2)} percentage points, p = ${pValue.toFixed(4)}).${caveat}`;
+    recommendation = `Statistically significant positive absolute lift (${(absoluteLift * 100).toFixed(2)} percentage points, p = ${pValueText}).${caveat}`;
   } else if (isSignificant && absoluteLift < 0) {
-    recommendation = `Statistically significant negative absolute lift (${(absoluteLift * 100).toFixed(2)} percentage points, p = ${pValue.toFixed(4)}).${caveat}`;
+    recommendation = `Statistically significant negative absolute lift (${(absoluteLift * 100).toFixed(2)} percentage points, p = ${pValueText}).${caveat}`;
   } else {
-    recommendation = `No evidence of a difference at the 0.05 level (p = ${pValue.toFixed(3)}). This is not proof of equivalence.${caveat}`;
+    recommendation = `No evidence of a difference at the 0.05 level (p = ${pValue?.toFixed(3) ?? "unavailable"}). This is not proof of equivalence.${caveat}`;
   }
 
   return {
@@ -913,7 +930,7 @@ export function calculateOddsRatio(a: number, b: number, c: number, d: number): 
   const denominator = (a + b) * (c + d) * (a + c) * (b + d);
   const chiSq = denominator > 0 ? numerator / denominator : 0;
   const chiSquareP = chiSqUpperP(chiSq, 1);
-  const interpretation = `Exposed-group odds ratio ${oddsRatio.toFixed(2)} (95% corrected-Wald CI [${ci95Lower.toFixed(2)}, ${ci95Upper.toFixed(2)}]); Yates-corrected chi-square p = ${chiSquareP.toFixed(4)}. This is an association, not evidence of causation.`;
+  const interpretation = `Exposed-group odds ratio ${oddsRatio.toFixed(2)} (95% corrected-Wald CI [${ci95Lower.toFixed(2)}, ${ci95Upper.toFixed(2)}]); Yates-corrected chi-square p = ${chiSquareP?.toFixed(4) ?? "unavailable"}. This is an association, not evidence of causation.`;
 
   return {
     n,

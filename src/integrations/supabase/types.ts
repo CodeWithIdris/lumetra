@@ -349,7 +349,16 @@ export interface Database {
       };
     };
     Views: Record<string, never>;
-    Functions: Record<string, never>;
+    Functions: {
+      reserve_ai_request: {
+        Args: Record<string, never>;
+        Returns: {
+          allowed: boolean;
+          reason: string | null;
+          reset_at: string | null;
+        }[];
+      };
+    };
     Enums: Record<string, never>;
   };
 }

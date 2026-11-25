@@ -254,4 +254,24 @@ describe("project deletion integrity", () => {
     expect(mockState.events).not.toContain("delete:lumetra_projects");
     expect(mockState.projectRows).toHaveLength(2);
   });
+
+  it("does not delete another user's project or files when given its identifier", async () => {
+    const foreignProjectId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+    const foreignPath = `${USER_B}/${foreignProjectId}/datasets/other.csv`;
+    mockState.projectRows = [{ id: foreignProjectId, user_id: USER_B }];
+    mockState.datasets = [
+      { project_id: foreignProjectId, user_id: USER_B, content_path: foreignPath },
+    ];
+    mockState.files = new Set([foreignPath]);
+
+    const result = await getSupabaseClient().deleteProject(foreignProjectId, USER_A);
+
+    expect(result).toEqual({ ok: true });
+    expect(mockState.projectRows).toEqual([{ id: foreignProjectId, user_id: USER_B }]);
+    expect(mockState.datasets).toEqual([
+      { project_id: foreignProjectId, user_id: USER_B, content_path: foreignPath },
+    ]);
+    expect(mockState.files).toEqual(new Set([foreignPath]));
+    expect(mockState.events).not.toContain("storage:remove");
+  });
 });

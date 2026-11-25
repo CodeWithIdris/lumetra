@@ -5,21 +5,33 @@
  */
 import { describe, median } from "./descriptive";
 
-export function mean(xs: number[]): number {
-  let m = 0;
-  for (let i = 0; i < xs.length; i++) m += (xs[i]! - m) / (i + 1);
-  return m;
+export function mean(xs: number[]): number | null {
+  let scale = 0;
+  for (const x of xs) {
+    if (Number.isFinite(x)) scale = Math.max(scale, Math.abs(x));
+  }
+  if (scale === 0) return xs.some(Number.isFinite) ? 0 : null;
+
+  let normalizedMean = 0;
+  let n = 0;
+  for (const x of xs) {
+    if (!Number.isFinite(x)) continue;
+    n++;
+    normalizedMean += (x / scale - normalizedMean) / n;
+  }
+  return normalizedMean * scale;
 }
 
 /** Linear-interpolated quantile (Hyndman & Fan type 7, the R/Excel default). */
 export function quantile(sorted: number[], p: number): number | null {
-  if (sorted.length === 0 || !Number.isFinite(p) || p < 0 || p > 1) return null;
-  const h = (sorted.length - 1) * p;
+  const values = sorted.filter(Number.isFinite);
+  if (values.length === 0 || !Number.isFinite(p) || p < 0 || p > 1) return null;
+  const h = (values.length - 1) * p;
   const lo = Math.floor(h);
   const hi = Math.ceil(h);
-  if (lo === hi) return sorted[lo]!;
+  if (lo === hi) return values[lo]!;
   const fraction = h - lo;
-  return sorted[lo]! * (1 - fraction) + sorted[hi]! * fraction;
+  return values[lo]! * (1 - fraction) + values[hi]! * fraction;
 }
 
 // ---------- special functions (Numerical Recipes style) ----------
@@ -65,22 +77,46 @@ function betacf(a: number, b: number, x: number): number {
   return h;
 }
 /** Regularised incomplete beta I_x(a, b). */
-export function incBeta(x: number, a: number, b: number): number {
+export function incBeta(x: number, a: number, b: number): number | null {
+  if (
+    !Number.isFinite(x) ||
+    !Number.isFinite(a) ||
+    !Number.isFinite(b) ||
+    a <= 0 ||
+    b <= 0 ||
+    x < 0 ||
+    x > 1
+  ) {
+    return null;
+  }
   if (x <= 0) return 0;
   if (x >= 1) return 1;
   const bt = Math.exp(
     logGamma(a + b) - logGamma(a) - logGamma(b) + a * Math.log(x) + b * Math.log(1 - x),
   );
-  return x < (a + 1) / (a + b + 2)
-    ? (bt * betacf(a, b, x)) / a
-    : 1 - (bt * betacf(b, a, 1 - x)) / b;
+  const result =
+    x < (a + 1) / (a + b + 2) ? (bt * betacf(a, b, x)) / a : 1 - (bt * betacf(b, a, 1 - x)) / b;
+  return Number.isFinite(result) ? Math.min(1, Math.max(0, result)) : null;
 }
 /** Two-sided p-value for Student's t with df degrees of freedom. */
-export function tTwoSidedP(t: number, df: number): number {
+export function tTwoSidedP(t: number, df: number): number | null {
+  if (Number.isNaN(t) || !Number.isFinite(df) || df <= 0) return null;
+  if (!Number.isFinite(t)) return 0;
   return incBeta(df / (df + t * t), df / 2, 0.5);
 }
 /** Upper-tail p-value of the F distribution. */
-export function fUpperP(f: number, d1: number, d2: number): number {
+export function fUpperP(f: number, d1: number, d2: number): number | null {
+  if (
+    !Number.isFinite(d1) ||
+    !Number.isFinite(d2) ||
+    d1 <= 0 ||
+    d2 <= 0 ||
+    f < 0 ||
+    Number.isNaN(f)
+  ) {
+    return null;
+  }
+  if (!Number.isFinite(f)) return 0;
   return incBeta(d2 / (d2 + d1 * f), d2 / 2, d1 / 2);
 }
 function gammaP(a: number, x: number): number {
@@ -116,7 +152,9 @@ function gammaP(a: number, x: number): number {
   return 1 - Math.exp(-x + a * Math.log(x) - logGamma(a)) * h;
 }
 /** Upper-tail p-value of the chi-square distribution. */
-export function chiSqUpperP(x: number, df: number): number {
+export function chiSqUpperP(x: number, df: number): number | null {
+  if (!Number.isFinite(df) || df <= 0 || Number.isNaN(x) || x < 0) return null;
+  if (!Number.isFinite(x)) return 0;
   return 1 - gammaP(df / 2, x / 2);
 }
 
@@ -143,20 +181,45 @@ function ranks(xs: number[]): number[] {
   return r;
 }
 
+function maxAbsolute(xs: number[]): number {
+  let max = 0;
+  for (const x of xs) max = Math.max(max, Math.abs(x));
+  return max;
+}
+
+function scaleRatio(value: number, numerator: number, denominator: number): number {
+  if (value === 0 || numerator === 0) return 0;
+  const direct = (value * numerator) / denominator;
+  if (Number.isFinite(direct) && direct !== 0) return direct;
+
+  const exponent = Math.log2(Math.abs(value)) + Math.log2(numerator) - Math.log2(denominator);
+  const sign = Math.sign(value);
+  if (exponent > 1023) return sign * Number.POSITIVE_INFINITY;
+  if (exponent < -1074) return sign * 0;
+  return sign * 2 ** exponent;
+}
+
 function pearsonRaw(x: number[], y: number[]): number | null {
-  const mx = mean(x),
-    my = mean(y);
+  const scaleX = maxAbsolute(x);
+  const scaleY = maxAbsolute(y);
+  if (scaleX === 0 || scaleY === 0) return null;
+  const normalizedX = x.map((value) => value / scaleX);
+  const normalizedY = y.map((value) => value / scaleY);
+  const mx = mean(normalizedX);
+  const my = mean(normalizedY);
+  if (mx === null || my === null) return null;
   let sxy = 0,
     sxx = 0,
     syy = 0;
   for (let i = 0; i < x.length; i++) {
-    const dx = x[i]! - mx,
-      dy = y[i]! - my;
+    const dx = normalizedX[i]! - mx;
+    const dy = normalizedY[i]! - my;
     sxy += dx * dy;
     sxx += dx * dx;
     syy += dy * dy;
   }
-  return sxx === 0 || syy === 0 ? null : sxy / Math.sqrt(sxx * syy);
+  const r = sxx === 0 || syy === 0 ? null : sxy / Math.sqrt(sxx * syy);
+  return r !== null && Number.isFinite(r) ? r : null;
 }
 
 export interface PairedPoint {
@@ -242,26 +305,46 @@ export function linearRegression(x: number[], y: number[]): RegressionResult {
   const n = pairedX.length;
   const empty = { n, slope: null, intercept: null, rSquared: null, slopeSE: null, slopeP: null };
   if (n < 3) return { ...empty, note: "At least 3 complete pairs are needed." };
-  const mx = mean(pairedX),
-    my = mean(pairedY);
+  const scaleX = maxAbsolute(pairedX);
+  const scaleY = maxAbsolute(pairedY);
+  const normalizedX = scaleX === 0 ? pairedX.map(() => 0) : pairedX.map((v) => v / scaleX);
+  const normalizedY = scaleY === 0 ? pairedY.map(() => 0) : pairedY.map((v) => v / scaleY);
+  const mx = mean(normalizedX);
+  const my = mean(normalizedY);
+  if (mx === null || my === null) {
+    return { ...empty, note: "Regression could not be computed from finite observations." };
+  }
   let sxx = 0,
     sxy = 0,
     syy = 0;
   for (let i = 0; i < n; i++) {
-    const dx = pairedX[i]! - mx,
-      dy = pairedY[i]! - my;
+    const dx = normalizedX[i]! - mx;
+    const dy = normalizedY[i]! - my;
     sxx += dx * dx;
     sxy += dx * dy;
     syy += dy * dy;
   }
   if (sxx === 0) return { ...empty, note: "The predictor is constant." };
-  const slope = sxy / sxx;
-  const intercept = my - slope * mx;
-  const sse = Math.max(0, syy - slope * sxy);
-  const rSquared = syy === 0 ? null : 1 - sse / syy;
-  const se = Math.sqrt(sse / (n - 2) / sxx);
-  const slopeP = se === 0 ? 0 : tTwoSidedP(slope / se, n - 2);
-  return { n, slope, intercept, rSquared, slopeSE: se, slopeP };
+  const normalizedSlope = sxy / sxx;
+  const slope = scaleRatio(normalizedSlope, scaleY, scaleX);
+  const intercept = scaleRatio(my - normalizedSlope * mx, scaleY, 1);
+  const sse = Math.max(0, syy - normalizedSlope * sxy);
+  const rSquared = syy === 0 ? null : Math.max(0, Math.min(1, 1 - sse / syy));
+  const se = scaleRatio(Math.sqrt(sse / (n - 2) / sxx), scaleY, scaleX);
+  const slopeP =
+    syy === 0 ? null : se === 0 ? (slope === 0 ? null : 0) : tTwoSidedP(slope / se, n - 2);
+  if (![slope, intercept, se].every(Number.isFinite)) {
+    return { ...empty, note: "Regression coefficients exceed the finite numeric range." };
+  }
+  return {
+    n,
+    slope,
+    intercept,
+    rSquared,
+    slopeSE: se,
+    slopeP,
+    ...(syy === 0 ? { note: "The response is constant; inferential results are undefined." } : {}),
+  };
 }
 
 export interface WelchResult {
@@ -279,8 +362,8 @@ export function welchTTest(
   b: number[],
   names: [string, string] = ["A", "B"],
 ): WelchResult {
-  const da = describe(a),
-    db = describe(b);
+  const da = describe(a.filter(Number.isFinite));
+  const db = describe(b.filter(Number.isFinite));
   const groups = [
     { name: names[0], n: da.n, mean: da.mean, sd: da.sd },
     { name: names[1], n: db.n, mean: db.mean, sd: db.sd },
@@ -292,24 +375,51 @@ export function welchTTest(
       t: null,
       df: null,
       pValue: null,
-      note: "Each group needs at least 2 values.",
+      note: "Each group needs at least 2 values, all finite, and a finite variance.",
     };
   }
-  const va = da.sd ** 2 / da.n,
-    vb = db.sd ** 2 / db.n;
-  const diff = da.mean! - db.mean!;
-  if (va + vb === 0)
+  const meanA = da.mean;
+  const meanB = db.mean;
+  if (meanA === null || meanB === null) {
     return {
       groups,
-      difference: diff,
+      difference: null,
+      t: null,
+      df: null,
+      pValue: null,
+      note: "Group means are undefined.",
+    };
+  }
+  const difference = meanA - meanB;
+  const seA = da.sd / Math.sqrt(da.n);
+  const seB = db.sd / Math.sqrt(db.n);
+  const scale = Math.max(seA, seB);
+  if (scale === 0)
+    return {
+      groups,
+      difference,
       t: null,
       df: null,
       pValue: null,
       note: "Both groups have zero variance.",
     };
-  const t = diff / Math.sqrt(va + vb);
-  const df = (va + vb) ** 2 / (va ** 2 / (da.n - 1) + vb ** 2 / (db.n - 1));
-  return { groups, difference: diff, t, df, pValue: tTwoSidedP(t, df) };
+  const scaledA = seA / scale;
+  const scaledB = seB / scale;
+  const scaledDifference = meanA / scale - meanB / scale;
+  const t = scaledDifference / Math.hypot(scaledA, scaledB);
+  const varianceSum = scaledA ** 2 + scaledB ** 2;
+  const df = varianceSum ** 2 / (scaledA ** 4 / (da.n - 1) + scaledB ** 4 / (db.n - 1));
+  if (!Number.isFinite(difference) || Number.isNaN(t) || !Number.isFinite(df)) {
+    return {
+      groups,
+      difference: Number.isFinite(difference) ? difference : null,
+      t: Number.isFinite(t) ? t : null,
+      df: Number.isFinite(df) ? df : null,
+      pValue: null,
+      note: "The test result exceeds the finite numeric range.",
+    };
+  }
+  return { groups, difference, t, df, pValue: tTwoSidedP(t, df) };
 }
 
 export interface AnovaResult {
@@ -324,11 +434,13 @@ export interface AnovaResult {
 
 /** One-way ANOVA across groups. */
 export function oneWayAnova(groups: { name: string; values: number[] }[]): AnovaResult {
-  const g = groups.filter((x) => x.values.length > 0);
+  const g = groups
+    .map((group) => ({ ...group, values: group.values.filter(Number.isFinite) }))
+    .filter((x) => x.values.length > 0);
   const all = g.flatMap((x) => x.values);
   const k = g.length,
     N = all.length;
-  const summary = g.map((x) => ({ name: x.name, n: x.values.length, mean: mean(x.values) }));
+  const summary = g.map((x) => ({ name: x.name, n: x.values.length, mean: mean(x.values)! }));
   if (k < 2 || N - k < 1)
     return {
       groups: summary,
@@ -339,11 +451,29 @@ export function oneWayAnova(groups: { name: string; values: number[] }[]): Anova
       etaSquared: null,
       note: "Need at least 2 groups and more values than groups.",
     };
-  const gm = mean(all);
+  const scale = maxAbsolute(all);
+  const normalizedGroups = g.map((group) => ({
+    ...group,
+    values: scale === 0 ? group.values.map(() => 0) : group.values.map((value) => value / scale),
+  }));
+  const normalizedAll = normalizedGroups.flatMap((group) => group.values);
+  const gm = mean(normalizedAll);
+  if (gm === null) {
+    return {
+      groups: summary,
+      f: null,
+      dfBetween: k - 1,
+      dfWithin: N - k,
+      pValue: null,
+      etaSquared: null,
+      note: "Group means are undefined.",
+    };
+  }
   let ssb = 0,
     ssw = 0;
-  g.forEach((x, i) => {
-    const m = summary[i]!.mean;
+  normalizedGroups.forEach((x) => {
+    const m = mean(x.values);
+    if (m === null) return;
     ssb += x.values.length * (m - gm) ** 2;
     for (const v of x.values) ssw += (v - m) ** 2;
   });

@@ -245,7 +245,7 @@ function PublicHome() {
               </a>
             </div>
             <div className="home-hero-note">
-              <ShieldCheck size={15} /> Your analysis runs in your browser.
+              <ShieldCheck size={15} /> Statistical calculations run in your browser.
             </div>
           </div>
           <ProductPreview />

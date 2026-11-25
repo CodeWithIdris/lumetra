@@ -30,13 +30,17 @@ import { Button } from "@/components/ui/button";
 import { EmptyState, Notice, PageHeader } from "@/components/AppShell";
 import { useStore } from "@/lib/store";
 import { datasetContext, runTool } from "@/lib/ask/tools";
+import { getSupabaseClientInstance } from "@/integrations/supabase/client";
 import { deleteChat, loadChat, saveChat } from "@/lib/persistence/chats";
 import type { Dataset } from "@/lib/data/types";
 import { pageMeta } from "@/lib/meta";
 
 export const Route = createFileRoute("/ask")({
   head: () =>
-    pageMeta("Ask", "Ask questions about your dataset and get answers backed by computed results."),
+    pageMeta(
+      "Ask",
+      "Ask questions about your dataset. Calculations run locally; limited context is sent to the AI provider.",
+    ),
   component: Ask,
 });
 
@@ -46,6 +50,30 @@ const SUGGESTIONS = [
   "Does the average differ between groups? Test it.",
   "Are there outliers I should check?",
 ];
+
+async function authenticatedAskFetch(
+  input: RequestInfo | URL,
+  init?: RequestInit,
+): Promise<Response> {
+  const client = getSupabaseClientInstance();
+  if (!client) {
+    return Response.json(
+      { error: "Sign in to a Supabase account to use the AI assistant." },
+      { status: 401 },
+    );
+  }
+  const { data, error } = await client.auth.getSession();
+  const accessToken = data.session?.access_token;
+  if (error || !accessToken) {
+    return Response.json(
+      { error: "Sign in to a Supabase account to use the AI assistant." },
+      { status: 401 },
+    );
+  }
+  const headers = new Headers(init?.headers);
+  headers.set("Authorization", `Bearer ${accessToken}`);
+  return fetch(input, { ...init, headers });
+}
 
 function Ask() {
   const { active, activeProject } = useStore();
@@ -81,7 +109,11 @@ function ChatWindow({ dataset, projectId }: { dataset: Dataset; projectId: strin
   const { messages, sendMessage, status, stop, addToolOutput, setMessages } = useChat({
     id: projectId ?? `session-${dataset.id}`,
     messages: initial,
-    transport: new DefaultChatTransport({ api: "/api/ask", body: { dataset: ctx } }),
+    transport: new DefaultChatTransport({
+      api: "/api/ask",
+      body: { dataset: ctx },
+      fetch: authenticatedAskFetch,
+    }),
     sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithToolCalls,
     onToolCall: ({ toolCall }) => {
       // Computations run here, in the browser, on the full local dataset.
@@ -119,7 +151,7 @@ function ChatWindow({ dataset, projectId }: { dataset: Dataset; projectId: strin
     <div className="flex h-[calc(100vh-4rem)] flex-col">
       <PageHeader
         title="Ask"
-        description={`Questions about ${dataset.name}. Calculations run on this device; the AI chooses which to run and explains the results.`}
+        description={`Questions about ${dataset.name}. Statistical calculations run locally; limited context is sent to the AI provider.`}
         actions={
           messages.length > 0 && (
             <Button
@@ -136,6 +168,13 @@ function ChatWindow({ dataset, projectId }: { dataset: Dataset; projectId: strin
         }
       />
       <div className="mb-3 space-y-2">
+        <Notice tone="warning">
+          When you ask the AI, Lumetra sends your question and conversation history, the dataset
+          name and column metadata, up to 20 sample rows, and tool outputs (which may include rows
+          you request) through the Lovable AI gateway to its model provider. The full dataset stays
+          in your browser and statistical calculations run locally. Avoid including sensitive
+          information in your questions or sample data.
+        </Notice>
         {!projectId && (
           <Notice tone="warning">
             Unsaved session — this conversation is lost on reload. Save the dataset as a project to
@@ -149,8 +188,7 @@ function ChatWindow({ dataset, projectId }: { dataset: Dataset; projectId: strin
           {messages.length === 0 && (
             <div className="space-y-3 py-6">
               <p className="text-[13px] text-muted-foreground">
-                Sent to the AI: column names and types, up to 20 sample rows, your questions and
-                computed results. Answers can be wrong — check the tool results under each answer.
+                Answers can be wrong — check the tool results under each answer.
               </p>
               <div className="flex flex-wrap gap-2">
                 {SUGGESTIONS.map((s) => (

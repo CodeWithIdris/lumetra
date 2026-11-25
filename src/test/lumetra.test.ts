@@ -5,6 +5,7 @@ import {
   describe as stats,
   frequencies,
   histogram,
+  mean as descriptiveMean,
   median,
   toNumbers,
 } from "@/lib/stats/descriptive";
@@ -91,6 +92,17 @@ describe("descriptive statistics", () => {
   it("odd-length median", () => expect(median([1, 3, 10])).toBe(3));
   it("single value: SD undefined", () => expect(stats([3]).sd).toBeNull());
   it("empty input returns nulls", () => expect(stats([]).mean).toBeNull());
+  it("mean excludes non-finite values and is undefined for empty input", () => {
+    expect(descriptiveMean([])).toBeNull();
+    expect(descriptiveMean([1, Number.NaN, 3, Number.POSITIVE_INFINITY])).toBe(2);
+  });
+  it("counts non-finite observations as invalid and handles extreme values stably", () => {
+    expect(stats([Number.NaN, Number.NEGATIVE_INFINITY]).invalid).toBe(2);
+    const summary = stats([-1e308, 1e308]);
+    expect(summary.mean).toBe(0);
+    expect(summary.sd).toBeCloseTo(Math.SQRT2 * 1e308, 12);
+    expect(median([1.7e308, 1.7e308])).toBe(1.7e308);
+  });
   it("is stable for large offsets", () => {
     const s = stats([1e9 + 4, 1e9 + 7, 1e9 + 13, 1e9 + 16]);
     expect(s.sd).toBeCloseTo(Math.sqrt(30), 6);

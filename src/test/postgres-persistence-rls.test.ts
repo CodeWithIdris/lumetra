@@ -113,6 +113,97 @@ describe("Phase 4B: SQL Schema and Migration Integrity", () => {
     expect(sql).toContain("p.id = project_id AND p.user_id = auth.uid()");
   });
 
+  it("keeps every CRUD policy owner-scoped and the dataset bucket private", () => {
+    const initial = readFileSync(
+      resolve(
+        process.cwd(),
+        "supabase/migrations/20261029101800_create_lumetra_schema_and_rls.sql",
+      ),
+      "utf-8",
+    );
+    const hardening = readFileSync(
+      resolve(
+        process.cwd(),
+        "supabase/migrations/20261113000100_cloud_content_and_preferences.sql",
+      ),
+      "utf-8",
+    );
+    const recovery = readFileSync(
+      resolve(
+        process.cwd(),
+        "supabase/migrations/20261102000100_add_recovery_versions_and_revisions.sql",
+      ),
+      "utf-8",
+    );
+
+    const cases = [
+      { table: "lumetra_projects", label: "projects", sql: initial, child: false },
+      { table: "datasets", label: "datasets", sql: hardening, child: true },
+      { table: "saved_analyses", label: "analyses", sql: hardening, child: true },
+      { table: "reports", label: "reports", sql: hardening, child: true },
+    ];
+    for (const { table, label, sql, child } of cases) {
+      for (const action of ["SELECT", "INSERT", "UPDATE", "DELETE"]) {
+        const policy = sql.match(
+          new RegExp(
+            `CREATE POLICY "Users can ${action.toLowerCase()} own ${label}"\\s+ON public\\.${table}\\s+FOR ${action}([\\s\\S]*?);`,
+            "i",
+          ),
+        )?.[1];
+        expect(policy, `${table} ${action} owner policy`).toBeTruthy();
+        expect(policy).toContain("auth.uid() = user_id");
+        if (child) {
+          expect(policy).toContain("SELECT 1 FROM public.lumetra_projects p");
+          expect(policy).toContain("p.user_id = auth.uid()");
+        }
+        if (action === "UPDATE") {
+          expect(policy).toContain("USING");
+          expect(policy).toContain("WITH CHECK");
+        }
+      }
+    }
+
+    for (const policyName of [
+      "Users can select own dataset versions",
+      "Users can insert own dataset versions",
+      "Users can delete own dataset versions",
+      "Users can select own project history",
+      "Users can insert own project history",
+      "Users can delete own project history",
+    ]) {
+      const policy = recovery.match(
+        new RegExp(`CREATE POLICY "${policyName}"([\\s\\S]*?);`, "i"),
+      )?.[1];
+      expect(policy, policyName).toContain("auth.uid() = user_id");
+      expect(policy).toContain("p.user_id = auth.uid()");
+    }
+
+    expect(recovery).toMatch(/'lumetra-dataset-versions',[\s\S]*?false,/);
+    expect(hardening).toContain("(storage.foldername(name))[1] = auth.uid()::text");
+    expect(hardening).toContain("bucket_id = 'lumetra-dataset-versions'");
+  });
+
+  it("keeps AI usage quotas private and reserves usage only for authenticated users", () => {
+    const migration = readFileSync(
+      resolve(process.cwd(), "supabase/migrations/20261125000100_secure_ai_usage_quotas.sql"),
+      "utf-8",
+    );
+    expect(migration).toContain("ALTER TABLE public.ai_usage_limits ENABLE ROW LEVEL SECURITY");
+    expect(migration).toContain(
+      "REVOKE ALL ON TABLE public.ai_usage_limits FROM PUBLIC, anon, authenticated",
+    );
+    expect(migration).toContain("SECURITY DEFINER");
+    expect(migration).toContain("SET search_path = ''");
+    expect(migration).toContain("requesting_user UUID := auth.uid()");
+    expect(migration).toContain("minute_requests >= 5");
+    expect(migration).toContain("daily_requests >= 40");
+    expect(migration).toContain("monthly_requests >= 300");
+    expect(migration).toContain(
+      "GRANT EXECUTE ON FUNCTION public.reserve_ai_request() TO authenticated",
+    );
+    expect(migration).not.toContain("TO anon");
+  });
+
   it("handles UUID generation and deterministic conversion properly", () => {
     const freshUuid = generateUuid();
     expect(isValidUuid(freshUuid)).toBe(true);

@@ -67,7 +67,8 @@ function ProductIllustration() {
           </div>
         </div>
         <div className="auth-visual-promise">
-          <ShieldCheck size={16} /> Calculations run in your browser
+          <ShieldCheck size={16} /> Statistical calculations run in your browser; optional AI sends
+          limited context to its provider
         </div>
       </div>
     </aside>

@@ -5,6 +5,7 @@ import {
   crosstab,
   fUpperP,
   linearRegression,
+  mean as advancedMean,
   oneWayAnova,
   outliersIQR,
   quantile,
@@ -25,6 +26,20 @@ describe("distribution functions match published tables", () => {
     expect(chiSqUpperP(5.991, 2)).toBeCloseTo(0.05, 3);
   });
   it("F distribution", () => expect(fUpperP(4.965, 1, 10)).toBeCloseTo(0.05, 3));
+  it("returns null for invalid distribution parameters", () => {
+    expect(tTwoSidedP(Number.NaN, 5)).toBeNull();
+    expect(tTwoSidedP(1, 0)).toBeNull();
+    expect(fUpperP(-1, 1, 4)).toBeNull();
+    expect(fUpperP(1, 1, Number.POSITIVE_INFINITY)).toBeNull();
+    expect(chiSqUpperP(-1, 1)).toBeNull();
+    expect(chiSqUpperP(1, 0)).toBeNull();
+  });
+  it("uses null for empty means and excludes non-finite numeric inputs", () => {
+    expect(advancedMean([])).toBeNull();
+    expect(advancedMean([Number.NaN, Number.POSITIVE_INFINITY])).toBeNull();
+    expect(advancedMean([-1e308, Number.NaN, 1e308])).toBe(0);
+    expect(quantile([1, Number.NaN, 3], 0.5)).toBe(2);
+  });
 });
 
 describe("methods", () => {
@@ -45,6 +60,40 @@ describe("methods", () => {
     expect(r.slope).toBeCloseTo(0.6, 10);
     expect(r.intercept).toBeCloseTo(2.2, 10);
     expect(r.rSquared).toBeCloseTo(0.6, 10);
+  });
+  it("keeps correlation and regression finite for very large but representable inputs", () => {
+    const largeX = [1e150, 2e150, 3e150];
+    const largeY = [2e150, 4e150, 6e150];
+
+    expect(correlation(largeX, largeY)).toMatchObject({ n: 3, r: 1, pValue: 0 });
+    expect(linearRegression(largeX, largeY)).toMatchObject({
+      n: 3,
+      slope: 2,
+      intercept: 0,
+      rSquared: 1,
+      slopeP: 0,
+    });
+  });
+  it("excludes non-finite observations from Welch and ANOVA inputs", () => {
+    const welch = welchTTest([1, 2, 3, Number.NaN], [4, 5, 6, Number.POSITIVE_INFINITY]);
+    expect(welch.groups.map((group) => group.n)).toEqual([3, 3]);
+    expect(welch.pValue).toBeCloseTo(0.0213, 3);
+
+    const anova = oneWayAnova([
+      { name: "a", values: [1, 2, 3, Number.NaN] },
+      { name: "b", values: [4, 5, 6, Number.NEGATIVE_INFINITY] },
+    ]);
+    expect(anova).toMatchObject({ dfBetween: 1, dfWithin: 4 });
+    expect(anova.f).toBeCloseTo(13.5, 10);
+    expect(anova.pValue).toBeCloseTo(0.0213, 3);
+  });
+  it("returns undefined slope inference for a constant response", () => {
+    expect(linearRegression([1, 2, 3], [7, 7, 7])).toMatchObject({
+      slope: 0,
+      rSquared: null,
+      slopeSE: 0,
+      slopeP: null,
+    });
   });
   it("Welch t-test", () => {
     const r = welchTTest([1, 2, 3, 4, 5], [2, 4, 6, 8, 10]);
