@@ -451,6 +451,80 @@ export async function deleteLocalPersistenceConflict(id: string): Promise<void> 
   });
 }
 
+export async function deleteLocalProjectRecoveryData(
+  projectId: string,
+  userId: string,
+): Promise<void> {
+  const db = await openDatabase();
+  await new Promise<void>((resolve, reject) => {
+    let tx: IDBTransaction;
+    try {
+      tx = db.transaction(
+        [DATASET_VERSIONS_STORE, DATASET_VERSION_METADATA_STORE, PERSISTENCE_CONFLICTS_STORE],
+        "readwrite",
+      );
+    } catch (error) {
+      reject(
+        new PersistenceError(
+          "DATABASE_ERROR",
+          error instanceof Error ? error.message : "Could not open recovery cleanup transaction.",
+          error,
+        ),
+      );
+      return;
+    }
+
+    tx.oncomplete = () => resolve();
+    tx.onerror = () =>
+      reject(
+        new PersistenceError(
+          "DATABASE_ERROR",
+          "Could not delete local project recovery data.",
+          tx.error,
+        ),
+      );
+    tx.onabort = () =>
+      reject(
+        new PersistenceError(
+          "DATABASE_ERROR",
+          "Local project recovery cleanup was interrupted.",
+          tx.error,
+        ),
+      );
+
+    const versions = tx
+      .objectStore(DATASET_VERSION_METADATA_STORE)
+      .index("projectId")
+      .getAll(projectId);
+    versions.onsuccess = () => {
+      const versionIds = new Set<string>();
+      for (const record of versions.result as DatasetVersionMetadata[]) {
+        if (record.userId !== userId) continue;
+        versionIds.add(record.id);
+        tx.objectStore(DATASET_VERSION_METADATA_STORE).delete(record.id);
+      }
+      for (const id of versionIds) tx.objectStore(DATASET_VERSIONS_STORE).delete(id);
+    };
+
+    const snapshots = tx.objectStore(DATASET_VERSIONS_STORE).index("projectId").getAll(projectId);
+    snapshots.onsuccess = () => {
+      for (const record of snapshots.result as StoredDatasetVersion[]) {
+        if (record.userId === userId) tx.objectStore(DATASET_VERSIONS_STORE).delete(record.id);
+      }
+    };
+
+    const conflicts = tx
+      .objectStore(PERSISTENCE_CONFLICTS_STORE)
+      .index("projectId")
+      .getAll(projectId);
+    conflicts.onsuccess = () => {
+      for (const record of conflicts.result as LocalPersistenceConflict[]) {
+        if (record.userId === userId) tx.objectStore(PERSISTENCE_CONFLICTS_STORE).delete(record.id);
+      }
+    };
+  });
+}
+
 /** Close cached database connection (useful during tests or reset) */
 export function closeDatabase(): void {
   if (cachedDb) {

@@ -115,6 +115,9 @@ export function updateProjectRevision(
  */
 export function clearUserProjectCache(userId: string): void {
   const all = loadProjects();
+  for (const project of all) {
+    if (project.userId === userId) deleteCsv(project.id);
+  }
   const filtered = all.filter((p) => p.userId !== userId);
   saveProjects(filtered);
 }

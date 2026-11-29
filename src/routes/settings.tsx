@@ -15,7 +15,15 @@ import { PageHeader } from "@/components/AppShell";
 import { useStore } from "@/lib/store";
 import { pageMeta } from "@/lib/meta";
 import { PERSONAS, type PersonaId } from "@/lib/stats/personas";
-import { getStorageEstimate, type StorageEstimateInfo } from "@/lib/persistence/indexeddb";
+import {
+  deleteLocalProjectRecoveryData,
+  deleteDatasetByProject,
+  getStorageEstimate,
+  type StorageEstimateInfo,
+} from "@/lib/persistence/indexeddb";
+import { clearUserProjectCache } from "@/lib/persistence/projects";
+import { deleteChat } from "@/lib/persistence/chats";
+import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import {
   ShieldCheck,
@@ -45,7 +53,61 @@ const ROLE_ICONS: Record<PersonaId, typeof Cpu> = {
 function Settings() {
   const { resetAll, projects, persona, setPersona, user, persistenceState } = useStore();
   const [confirm, setConfirm] = useState(false);
+  const [deleteAccountConfirm, setDeleteAccountConfirm] = useState(false);
+  const [deletingAccount, setDeletingAccount] = useState(false);
   const [storageEstimate, setStorageEstimate] = useState<StorageEstimateInfo | null>(null);
+
+  const deleteAccount = async () => {
+    if (!user || user.provider !== "supabase") return;
+    setDeletingAccount(true);
+    try {
+      const { data, error } = await supabase.auth.getSession();
+      const accessToken = data.session?.access_token;
+      if (error || !accessToken) {
+        throw new Error("Your session could not be verified. Sign in again and retry.");
+      }
+
+      const response = await fetch("/api/account/delete", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${accessToken}` },
+      });
+      const result: unknown = await response.json().catch(() => null);
+      if (!response.ok) {
+        const message =
+          typeof result === "object" &&
+          result !== null &&
+          "error" in result &&
+          typeof result.error === "string"
+            ? result.error
+            : "Account deletion could not be completed. Retry while signed in.";
+        throw new Error(message);
+      }
+
+      const localProjects = projects.filter((project) => project.userId === user.id);
+      const localCleanup = await Promise.allSettled(
+        localProjects.map(async (project) => {
+          deleteChat(project.id);
+          await deleteLocalProjectRecoveryData(project.id, user.id);
+          await deleteDatasetByProject(project.id);
+        }),
+      );
+      clearUserProjectCache(user.id);
+      await supabase.auth.signOut();
+      setDeleteAccountConfirm(false);
+      if (localCleanup.some((result) => result.status === "rejected")) {
+        toast.success("Your account and cloud data were deleted. Some device cache may remain.");
+      } else {
+        toast.success("Your account and cloud data were deleted.");
+      }
+      window.location.assign("/");
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Account deletion could not be completed.",
+      );
+    } finally {
+      setDeletingAccount(false);
+    }
+  };
 
   useEffect(() => {
     getStorageEstimate()
@@ -186,6 +248,25 @@ function Settings() {
               Clear this device
             </Button>
           </div>
+          {user?.provider === "supabase" && (
+            <div className="border-t border-slate-100 pt-4">
+              <h3 className="text-sm font-semibold text-slate-900">Delete account</h3>
+              <p className="mt-1 max-w-2xl text-xs leading-relaxed text-slate-600">
+                Permanently delete your account, cloud projects, datasets, recovery files, and
+                account preferences. This cannot be undone.
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setDeleteAccountConfirm(true)}
+                className="mt-3 h-8 border-red-300 text-xs text-red-700 hover:bg-red-50"
+              >
+                <Trash2 className="mr-1.5 size-3.5" />
+                Delete account and cloud data
+              </Button>
+            </div>
+          )}
         </section>
 
         {/* Section 3: Privacy & Computation Architecture */}
@@ -238,6 +319,32 @@ function Settings() {
               }}
             >
               Reset Storage
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={deleteAccountConfirm} onOpenChange={setDeleteAccountConfirm}>
+        <AlertDialogContent className="bg-white text-slate-900 border-slate-200">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Permanently delete your account?</AlertDialogTitle>
+            <AlertDialogDescription className="text-xs leading-relaxed text-slate-600">
+              Your account, projects, datasets, saved analyses, reports, recovery files, and account
+              preferences will be deleted. Deletion may take a short time; if cleanup fails, your
+              account remains available so you can retry.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deletingAccount}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={deletingAccount}
+              className="bg-red-700 text-xs text-white hover:bg-red-800"
+              onClick={(event) => {
+                event.preventDefault();
+                void deleteAccount();
+              }}
+            >
+              {deletingAccount ? "Deleting…" : "Permanently delete account"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

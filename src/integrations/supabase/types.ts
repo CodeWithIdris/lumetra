@@ -347,6 +347,87 @@ export interface Database {
           },
         ];
       };
+      ai_usage_limits: {
+        Row: {
+          user_id: string;
+          minute_window: string;
+          minute_requests: number;
+          day_window: string;
+          daily_requests: number;
+          month_window: string;
+          monthly_requests: number;
+          updated_at: string;
+        };
+        Insert: {
+          user_id: string;
+          minute_window: string;
+          minute_requests?: number;
+          day_window: string;
+          daily_requests?: number;
+          month_window: string;
+          monthly_requests?: number;
+          updated_at?: string;
+        };
+        Update: {
+          user_id?: string;
+          minute_window?: string;
+          minute_requests?: number;
+          day_window?: string;
+          daily_requests?: number;
+          month_window?: string;
+          monthly_requests?: number;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      account_deletion_jobs: {
+        Row: {
+          user_id: string;
+          status:
+            | "requested"
+            | "storage_cleaned"
+            | "records_cleaned"
+            | "auth_deletion_started"
+            | "completed";
+          attempt_count: number;
+          last_error_code: string | null;
+          lease_token: string | null;
+          lease_expires_at: string | null;
+          requested_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          user_id: string;
+          status?:
+            | "requested"
+            | "storage_cleaned"
+            | "records_cleaned"
+            | "auth_deletion_started"
+            | "completed";
+          attempt_count?: number;
+          last_error_code?: string | null;
+          lease_token?: string | null;
+          lease_expires_at?: string | null;
+          requested_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          user_id?: string;
+          status?:
+            | "requested"
+            | "storage_cleaned"
+            | "records_cleaned"
+            | "auth_deletion_started"
+            | "completed";
+          attempt_count?: number;
+          last_error_code?: string | null;
+          lease_token?: string | null;
+          lease_expires_at?: string | null;
+          requested_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
     };
     Views: Record<string, never>;
     Functions: {
@@ -357,6 +438,10 @@ export interface Database {
           reason: string | null;
           reset_at: string | null;
         }[];
+      };
+      claim_account_deletion: {
+        Args: { p_user_id: string; p_lease_token: string };
+        Returns: boolean;
       };
     };
     Enums: Record<string, never>;

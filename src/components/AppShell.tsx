@@ -1,5 +1,5 @@
 import { Link, useRouterState } from "@tanstack/react-router";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useStore } from "@/lib/store";
 import { PERSONAS, type PersonaId } from "@/lib/stats/personas";
 import { AuthModal } from "./AuthModal";
@@ -56,6 +56,15 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [personaOpen, setPersonaOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMobileMenuOpen(false);
+    };
+    document.addEventListener("keydown", closeOnEscape);
+    return () => document.removeEventListener("keydown", closeOnEscape);
+  }, [mobileMenuOpen]);
+
   const isPublicRoute = path === "/" || path === "/login" || path === "/signup";
   const isActive = (to: string) => (to === "/app" ? path === "/app" : path.startsWith(to));
   const PersonaIcon = PERSONA_ICONS[persona] || Cpu;
@@ -95,8 +104,12 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       {/* Persistent Left Sidebar */}
       <aside
-        className={`no-print fixed inset-y-0 left-0 z-50 flex w-[230px] flex-col border-r border-slate-200 bg-white transition-transform duration-200 ease-in-out md:static md:translate-x-0 ${
-          mobileMenuOpen ? "translate-x-0" : "-translate-x-full"
+        id="app-sidebar"
+        aria-label="Workspace navigation"
+        className={`no-print fixed inset-y-0 left-0 z-50 w-[230px] flex-col border-r border-slate-200 bg-white transition-transform duration-200 ease-in-out md:static ${
+          mobileMenuOpen
+            ? "flex translate-x-0"
+            : "hidden -translate-x-full md:flex md:translate-x-0"
         }`}
       >
         {/* Brand Header */}
@@ -113,9 +126,10 @@ export function AppShell({ children }: { children: ReactNode }) {
             />
           </Link>
           <button
-            className="p-1 text-slate-400 hover:text-slate-600 md:hidden"
+            className="p-1 text-slate-400 hover:text-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 md:hidden"
             onClick={() => setMobileMenuOpen(false)}
             aria-label="Close menu"
+            aria-controls="app-sidebar"
           >
             <X className="size-4" />
           </button>
@@ -135,11 +149,12 @@ export function AppShell({ children }: { children: ReactNode }) {
                 key={n.to}
                 to={n.to}
                 onClick={() => setMobileMenuOpen(false)}
+                aria-current={activeLink ? "page" : undefined}
                 className={`flex items-center gap-2.5 rounded px-2.5 py-1.5 text-[13px] font-medium transition-colors ${
                   activeLink
                     ? "bg-slate-100 text-slate-900 font-semibold"
                     : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
-                }`}
+                } focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2`}
               >
                 <Icon
                   className={`size-4 shrink-0 ${activeLink ? "text-blue-600" : "text-slate-400"}`}
@@ -195,8 +210,10 @@ export function AppShell({ children }: { children: ReactNode }) {
           <div className="flex items-center gap-2.5 min-w-0">
             <button
               onClick={() => setMobileMenuOpen(true)}
-              className="p-1 text-slate-600 hover:text-slate-900 md:hidden"
+              className="p-1 text-slate-600 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 md:hidden"
               aria-label="Open menu"
+              aria-expanded={mobileMenuOpen}
+              aria-controls="app-sidebar"
             >
               <Menu className="size-4" />
             </button>
@@ -306,6 +323,8 @@ export function AppShell({ children }: { children: ReactNode }) {
                 onClick={() => setPersonaOpen(!personaOpen)}
                 className="flex items-center gap-1.5 rounded border border-slate-200 bg-slate-50/80 px-2.5 h-7 text-xs font-medium text-slate-700 hover:bg-slate-100 hover:text-slate-900 transition-colors"
                 title="Change professional analytical context"
+                aria-expanded={personaOpen}
+                aria-controls="persona-menu-list"
               >
                 <PersonaIcon className="size-3.5 text-blue-600 shrink-0" />
                 <span className="hidden sm:inline">{currentPersona.shortRole}</span>
@@ -315,7 +334,12 @@ export function AppShell({ children }: { children: ReactNode }) {
               {personaOpen && (
                 <>
                   <div className="fixed inset-0 z-40" onClick={() => setPersonaOpen(false)} />
-                  <div className="absolute right-0 top-full z-50 mt-1 w-64 rounded-md border border-slate-200 bg-white p-1 shadow-lg">
+                  <div
+                    id="persona-menu-list"
+                    role="group"
+                    aria-label="Professional Context"
+                    className="absolute right-0 top-full z-50 mt-1 w-64 rounded-md border border-slate-200 bg-white p-1 shadow-lg"
+                  >
                     <div className="px-2 py-1.5 text-[11px] font-medium text-slate-400 border-b border-slate-100">
                       Professional Context
                     </div>
@@ -358,7 +382,8 @@ export function AppShell({ children }: { children: ReactNode }) {
                   setAuthTab("login");
                   setAuthOpen(true);
                 }}
-                className="flex items-center gap-1.5 rounded border border-slate-200 px-2 h-7 text-xs text-slate-700 hover:bg-slate-50"
+                className="flex items-center gap-1.5 rounded border border-slate-200 px-2 h-7 text-xs text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
+                aria-label={`Account: ${user.name}`}
               >
                 <div className="flex size-4 items-center justify-center rounded-full bg-blue-600 text-[10px] font-bold text-white">
                   {user.name.charAt(0).toUpperCase()}

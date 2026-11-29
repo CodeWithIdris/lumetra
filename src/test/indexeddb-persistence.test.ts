@@ -29,6 +29,12 @@ import {
   updateDataset,
   deleteDataset,
   deleteDatasetByProject,
+  deleteLocalProjectRecoveryData,
+  saveLocalPersistenceConflict,
+  saveDatasetVersion,
+  listDatasetVersions,
+  loadDatasetVersion,
+  listLocalPersistenceConflicts,
   duplicateDataset,
   listDatasetMetadata,
   clearAllDatasets,
@@ -75,6 +81,55 @@ describe("IndexedDB Scalable Local Persistence (Phase 2)", () => {
   });
 
   describe("1. Dataset CRUD Operations", () => {
+    it("deletes only the signed-in user's local recovery data for a project", async () => {
+      const ownerVersion = await saveDatasetVersion({
+        id: "version-owner",
+        projectId: "shared-project",
+        userId: "owner-user",
+        dataset: makeTestDataset("owner-dataset"),
+        cleaningSteps: [],
+        description: "Owner recovery snapshot",
+        force: true,
+      });
+      const otherVersion = await saveDatasetVersion({
+        id: "version-other",
+        projectId: "shared-project",
+        userId: "other-user",
+        dataset: makeTestDataset("other-dataset"),
+        cleaningSteps: [],
+        description: "Other user's recovery snapshot",
+        force: true,
+      });
+      await saveLocalPersistenceConflict({
+        id: "conflict-owner",
+        userId: "owner-user",
+        projectId: "shared-project",
+        entityType: "dataset",
+        entityId: "owner-dataset",
+        expectedRevision: 1,
+        remoteRevision: 2,
+        createdAt: new Date().toISOString(),
+      });
+      await saveLocalPersistenceConflict({
+        id: "conflict-other",
+        userId: "other-user",
+        projectId: "shared-project",
+        entityType: "dataset",
+        entityId: "other-dataset",
+        expectedRevision: 1,
+        remoteRevision: 2,
+        createdAt: new Date().toISOString(),
+      });
+
+      await deleteLocalProjectRecoveryData("shared-project", "owner-user");
+
+      expect(await loadDatasetVersion(ownerVersion.id)).toBeNull();
+      expect(await loadDatasetVersion(otherVersion.id)).not.toBeNull();
+      expect(await listDatasetVersions("shared-project")).toHaveLength(1);
+      expect(await listLocalPersistenceConflicts("shared-project", "owner-user")).toHaveLength(0);
+      expect(await listLocalPersistenceConflicts("shared-project", "other-user")).toHaveLength(1);
+    });
+
     it("creates, reads, updates, and deletes datasets with null value preservation", async () => {
       const ds = makeTestDataset("ds_1", 10);
       const saved = await saveDataset(ds, { projectId: "proj_1", csv: "id,metric,category\n..." });
