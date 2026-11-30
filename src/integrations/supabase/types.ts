@@ -391,6 +391,11 @@ export interface Database {
             | "completed";
           attempt_count: number;
           last_error_code: string | null;
+          last_error_stage:
+            "claim" | "manifest" | "storage" | "records" | "auth" | "job_update" | null;
+          last_error_at: string | null;
+          deletion_manifest: Json | null;
+          manifest_captured_at: string | null;
           lease_token: string | null;
           lease_expires_at: string | null;
           requested_at: string;
@@ -406,6 +411,11 @@ export interface Database {
             | "completed";
           attempt_count?: number;
           last_error_code?: string | null;
+          last_error_stage?:
+            "claim" | "manifest" | "storage" | "records" | "auth" | "job_update" | null;
+          last_error_at?: string | null;
+          deletion_manifest?: Json | null;
+          manifest_captured_at?: string | null;
           lease_token?: string | null;
           lease_expires_at?: string | null;
           requested_at?: string;
@@ -421,6 +431,11 @@ export interface Database {
             | "completed";
           attempt_count?: number;
           last_error_code?: string | null;
+          last_error_stage?:
+            "claim" | "manifest" | "storage" | "records" | "auth" | "job_update" | null;
+          last_error_at?: string | null;
+          deletion_manifest?: Json | null;
+          manifest_captured_at?: string | null;
           lease_token?: string | null;
           lease_expires_at?: string | null;
           requested_at?: string;

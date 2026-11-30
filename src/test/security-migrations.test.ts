@@ -9,6 +9,10 @@ const deletionMigration = readFileSync(
   "supabase/migrations/20261125000200_staged_account_deletion.sql",
   "utf8",
 );
+const manifestMigration = readFileSync(
+  "supabase/migrations/20261130000100_account_deletion_manifest.sql",
+  "utf8",
+);
 
 describe("security migration expectations", () => {
   it("keeps quota rows inaccessible to browser roles and limits reservation to authenticated users", () => {
@@ -67,6 +71,17 @@ describe("security migration expectations", () => {
     );
     expect(deletionMigration).toMatch(
       /REVOKE ALL ON FUNCTION public\.account_deletion_in_progress\(\) FROM PUBLIC, anon/i,
+    );
+  });
+
+  it("enforces server-owned deletion manifest constraints and keeps claim privileges restricted to service_role", () => {
+    expect(manifestMigration).toContain("ADD COLUMN IF NOT EXISTS deletion_manifest JSONB");
+    expect(manifestMigration).toContain("deletion_manifest ->> 'userId' = user_id::text");
+    expect(manifestMigration).toMatch(
+      /REVOKE ALL ON FUNCTION public\.claim_account_deletion\(UUID, UUID\) FROM PUBLIC, anon, authenticated/i,
+    );
+    expect(manifestMigration).toMatch(
+      /GRANT EXECUTE ON FUNCTION public\.claim_account_deletion\(UUID, UUID\) TO service_role/i,
     );
   });
 });
