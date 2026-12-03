@@ -794,8 +794,27 @@ export async function handleAccountDeletion(
   if (request.method !== "POST") {
     return jsonResponse({ error: "Method not allowed." }, 405);
   }
-  if (request.body) {
-    return jsonResponse({ error: "This endpoint does not accept a request body." }, 400);
+  // Workers may expose an empty POST as a non-null, already-closed body stream.
+  // Reject actual payload bytes while allowing the bodyless request sent by Settings.
+  const bodyReader = request.body?.getReader();
+  if (bodyReader) {
+    let hasBody = false;
+    try {
+      while (true) {
+        const { done, value } = await bodyReader.read();
+        if (done) break;
+        if (value?.byteLength) {
+          hasBody = true;
+          break;
+        }
+      }
+    } finally {
+      if (hasBody) await bodyReader.cancel().catch(() => undefined);
+      bodyReader.releaseLock();
+    }
+    if (hasBody) {
+      return jsonResponse({ error: "This endpoint does not accept a request body." }, 400);
+    }
   }
 
   let identity: AccountDeletionIdentity | null;

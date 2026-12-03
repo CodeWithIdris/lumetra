@@ -466,6 +466,33 @@ describe("server-side account deletion workflow", () => {
     expect(dependencies.claim).not.toHaveBeenCalled();
   });
 
+  it("accepts an empty POST body stream used by the Cloudflare Workers runtime", async () => {
+    const request = new Request("https://lumetra.test/api/account/delete", {
+      method: "POST",
+      headers: { authorization: `Bearer ${"a".repeat(32)}` },
+      body: "",
+    });
+    const dependencies = createDependencies();
+
+    const response = await handleAccountDeletion(request, dependencies);
+
+    expect(response.status).toBe(200);
+    expect(dependencies.deleteAuthUser).toHaveBeenCalledWith(USER_A);
+  });
+
+  it("rejects a non-empty request body before authenticating or claiming a job", async () => {
+    const dependencies = createDependencies();
+
+    const response = await handleAccountDeletion(
+      createRequest(`Bearer ${"a".repeat(32)}`, "unexpected"),
+      dependencies,
+    );
+
+    expect(response.status).toBe(400);
+    expect(dependencies.authenticate).not.toHaveBeenCalled();
+    expect(dependencies.claim).not.toHaveBeenCalled();
+  });
+
   it("uses only the verified identity and does not accept a caller-selected account ID", async () => {
     const dependencies = createDependencies({
       authenticate: vi.fn(async () => ({ userId: USER_B })),
