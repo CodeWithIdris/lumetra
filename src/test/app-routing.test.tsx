@@ -15,7 +15,7 @@ describe("App routing", () => {
     expect(matches.at(-1)?.routeId).not.toBe(rootRouteId);
   });
 
-  it.each(["/app", "/login", "/signup"])("matches the %s route", (path) => {
+  it.each(["/app", "/login", "/signup", "/onboarding"])("matches the %s route", (path) => {
     const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
     const matches = router.matchRoutes(path);
 

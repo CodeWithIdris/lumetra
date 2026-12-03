@@ -25,6 +25,7 @@ import { clearUserProjectCache } from "@/lib/persistence/projects";
 import { deleteChat } from "@/lib/persistence/chats";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
+import { AnalyticalProfileForm } from "@/components/AnalyticalProfileForm";
 import {
   ShieldCheck,
   Check,
@@ -125,14 +126,16 @@ function Settings() {
     <div className="space-y-6">
       <PageHeader
         title="Settings"
-        description="Choose your professional context and manage this device's stored work."
+        description="Personalize your analytical recommendations and manage this device's stored work."
       />
 
       <div className="max-w-4xl space-y-6">
+        <AnalyticalProfileForm mode="settings" />
+
         {/* Section 1: Professional Persona */}
         <section className="rounded-md border border-slate-200 bg-white p-5 shadow-2xs space-y-4">
           <div>
-            <h2 className="text-sm font-semibold text-slate-900">Professional Context</h2>
+            <h2 className="text-sm font-semibold text-slate-900">Default analytical engine</h2>
             <p className="mt-0.5 text-xs text-slate-600">
               Adapts available statistical toolkits, default parameter presets, and interpretation
               guidance to your domain.

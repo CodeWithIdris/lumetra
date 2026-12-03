@@ -1036,7 +1036,9 @@ class SupabaseService {
     if ((await this.resolveSessionUserId(userId)) !== userId) return null;
     const { data, error } = await client
       .from("user_preferences")
-      .select("primary_role,additional_roles,other_role_description,experience_level,analytical_objectives,other_objective_description,preferred_tools,other_tool_description,field_of_study,additional_interests,analytical_challenges,onboarding_completed")
+      .select(
+        "primary_role,additional_roles,other_role_description,experience_level,analytical_objectives,other_objective_description,preferred_tools,other_tool_description,field_of_study,additional_interests,analytical_challenges,onboarding_completed",
+      )
       .eq("user_id", userId)
       .maybeSingle();
     if (error) throw new Error(error.message);
@@ -1067,23 +1069,26 @@ class SupabaseService {
     if ((await this.resolveSessionUserId(userId)) !== userId) {
       return { ok: false, error: "The active account changed before saving this profile." };
     }
-    const { error } = await client.from("user_preferences").upsert({
-      user_id: userId,
-      persona,
-      primary_role: profile.primaryRole,
-      additional_roles: profile.additionalRoles,
-      other_role_description: profile.otherRoleDescription,
-      experience_level: profile.experienceLevel,
-      analytical_objectives: profile.analyticalObjectives,
-      other_objective_description: profile.otherObjectiveDescription,
-      preferred_tools: profile.preferredTools,
-      other_tool_description: profile.otherToolDescription,
-      field_of_study: profile.fieldOfStudy,
-      additional_interests: profile.additionalInterests,
-      analytical_challenges: profile.analyticalChallenges,
-      onboarding_completed: profile.onboardingCompleted,
-      updated_at: new Date().toISOString(),
-    }, { onConflict: "user_id" });
+    const { error } = await client.from("user_preferences").upsert(
+      {
+        user_id: userId,
+        persona,
+        primary_role: profile.primaryRole,
+        additional_roles: profile.additionalRoles,
+        other_role_description: profile.otherRoleDescription,
+        experience_level: profile.experienceLevel,
+        analytical_objectives: profile.analyticalObjectives,
+        other_objective_description: profile.otherObjectiveDescription,
+        preferred_tools: profile.preferredTools,
+        other_tool_description: profile.otherToolDescription,
+        field_of_study: profile.fieldOfStudy,
+        additional_interests: profile.additionalInterests,
+        analytical_challenges: profile.analyticalChallenges,
+        onboarding_completed: profile.onboardingCompleted,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "user_id" },
+    );
     if (error) return { ok: false, error: error.message };
     return { ok: true };
   }

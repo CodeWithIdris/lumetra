@@ -107,8 +107,17 @@ const CATALOGUE = [
 ];
 
 function Analyses() {
-  const { active, setStatus, persona, setPersona, savedAnalyses, saveAnalysis, removeAnalysis } =
-    useStore();
+  const {
+    active,
+    setStatus,
+    persona,
+    setPersona,
+    savedAnalyses,
+    saveAnalysis,
+    removeAnalysis,
+    analyticalProfile,
+    analyticalProfileLoading,
+  } = useStore();
   const navigate = useNavigate();
   const ds = active?.dataset;
   const profiles = useMemo(() => (ds ? profileDataset(ds) : []), [ds]);
@@ -116,9 +125,15 @@ function Analyses() {
   const numericProfiles = profiles.filter((p) => p.type === "numeric");
   const categoricalProfiles = profiles.filter((p) => p.type === "categorical");
 
-  const [activeEngine, setActiveEngine] = useState<EngineId>("personalized");
+  const [activeEngine, setActiveEngine] = useState<EngineId>("descriptive");
   const [personaOpen, setPersonaOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!analyticalProfileLoading) {
+      setActiveEngine(analyticalProfile?.primaryRole ? "personalized" : "descriptive");
+    }
+  }, [analyticalProfile?.primaryRole, analyticalProfileLoading]);
 
   // Descriptive state
   const [selectedCols, setSelectedCols] = useState<string[] | null>(null);
@@ -255,6 +270,10 @@ function Analyses() {
   }
 
   const personaMeta = PERSONAS[persona];
+  const profileRoleLabel =
+    analyticalProfile?.primaryRole === "Other"
+      ? analyticalProfile.otherRoleDescription || "Other role"
+      : analyticalProfile?.primaryRole;
   const PersonaIcon = ROLE_ICONS[persona] || Cpu;
   const isStale = viewedAnalysis ? isAnalysisStale(viewedAnalysis, ds) : false;
 
@@ -264,7 +283,7 @@ function Analyses() {
         title="Analysis Workspace"
         description={`Dataset: ${ds.name} (${ds.rows.length.toLocaleString()} observations) • Active engine: ${
           activeEngine === "personalized"
-            ? `${personaMeta.shortRole} Toolkit`
+            ? `${profileRoleLabel ?? personaMeta.shortRole} Toolkit`
             : activeEngine === "history"
               ? "Saved Analyses History"
               : (CATALOGUE.find((c) => c.id === activeEngine)?.name ?? "Statistical Engine")

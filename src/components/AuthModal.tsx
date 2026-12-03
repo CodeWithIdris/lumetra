@@ -32,6 +32,7 @@ export function AuthModal({ open, onOpenChange, defaultTab = "login" }: AuthModa
     resetPassword,
     updatePassword,
     loginWithGoogle,
+    analyticalProfile,
   } = useStore();
 
   const [tab, setTab] = useState<string>(defaultTab);
@@ -164,7 +165,11 @@ export function AuthModal({ open, onOpenChange, defaultTab = "login" }: AuthModa
                 </div>
                 <div className="text-right">
                   <span className="rounded border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-medium text-slate-700">
-                    {PERSONAS[user.persona]?.shortRole || user.persona}
+                    {analyticalProfile?.onboardingCompleted
+                      ? analyticalProfile.primaryRole === "Other"
+                        ? analyticalProfile.otherRoleDescription || "Other role"
+                        : analyticalProfile.primaryRole || "Analytical Workspace"
+                      : "Analytical Workspace"}
                   </span>
                 </div>
               </div>

@@ -55,6 +55,7 @@ import {
   type LocalPersistenceConflict,
 } from "./persistence/indexeddb";
 import { type PersonaId } from "./stats/personas";
+import { mapRoleToPersona, type AnalyticalProfile } from "./persistence/analytical-profile";
 import {
   type UserProfile,
   loadActivePersona,
@@ -176,6 +177,11 @@ export interface Store {
   // Persona
   persona: PersonaId;
   setPersona: (p: PersonaId) => void;
+  analyticalProfile: AnalyticalProfile | null;
+  analyticalProfileLoading: boolean;
+  analyticalProfileError: string | null;
+  refreshAnalyticalProfile: () => Promise<void>;
+  saveAnalyticalProfile: (profile: AnalyticalProfile) => Promise<{ ok: boolean; error?: string }>;
 
   // Auth & Cloud
   user: UserProfile | null;
@@ -403,6 +409,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     coordinator.getState(),
   );
   const [persona, setPersonaState] = useState<PersonaId>("engineer");
+  const [analyticalProfile, setAnalyticalProfileState] = useState<AnalyticalProfile | null>(null);
+  const [analyticalProfileLoading, setAnalyticalProfileLoading] = useState(true);
+  const [analyticalProfileError, setAnalyticalProfileError] = useState<string | null>(null);
   const [user, setUser] = useState<UserProfile | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [cloudSyncStatus, setCloudSyncStatus] = useState<CloudSyncStatus>({
@@ -451,6 +460,71 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     [coordinator],
   );
 
+  const saveAnalyticalProfile = useCallback(async (profile: AnalyticalProfile) => {
+    const currentUser = userIdRef.current;
+    if (!currentUser || !isSupabaseConfigured()) {
+      return { ok: false, error: "Sign in to save your analytical profile." };
+    }
+    const nextPersona = mapRoleToPersona(
+      profile.primaryRole,
+      [profile.fieldOfStudy, ...profile.analyticalObjectives].join(" "),
+    );
+    const result = await getSupabaseClient().saveAnalyticalProfile(
+      currentUser,
+      profile,
+      nextPersona,
+    );
+    if (!result.ok) return result;
+    if (userIdRef.current !== currentUser) {
+      return { ok: false, error: "The active account changed before the profile was updated." };
+    }
+    personaRef.current = nextPersona;
+    setPersonaState(nextPersona);
+    saveActivePersona(nextPersona);
+    setAnalyticalProfileState(profile);
+    setAnalyticalProfileError(null);
+    return { ok: true };
+  }, []);
+
+  const loadProfileForUser = useCallback(
+    async (userId: string): Promise<AnalyticalProfile | null> => {
+      setAnalyticalProfileLoading(true);
+      setAnalyticalProfileError(null);
+      try {
+        const profile = await getSupabaseClient().loadAnalyticalProfile(userId);
+        if (userIdRef.current === userId) {
+          setAnalyticalProfileState(profile);
+          if (profile?.onboardingCompleted && profile.primaryRole) {
+            const nextPersona = mapRoleToPersona(
+              profile.primaryRole,
+              [profile.fieldOfStudy, ...profile.analyticalObjectives].join(" "),
+            );
+            personaRef.current = nextPersona;
+            setPersonaState(nextPersona);
+            saveActivePersona(nextPersona);
+          }
+        }
+        return profile;
+      } catch (error) {
+        console.warn("Could not load your analytical profile:", error);
+        if (userIdRef.current === userId) {
+          setAnalyticalProfileState(null);
+          setAnalyticalProfileError(
+            "Your saved profile could not be loaded. Retry before editing it.",
+          );
+        }
+        return null;
+      } finally {
+        if (userIdRef.current === userId) setAnalyticalProfileLoading(false);
+      }
+    },
+    [],
+  );
+
+  const refreshAnalyticalProfile = useCallback(async () => {
+    if (userIdRef.current) await loadProfileForUser(userIdRef.current);
+  }, [loadProfileForUser]);
+
   useEffect(() => {
     let mounted = true;
     async function init() {
@@ -468,6 +542,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setUser(sessionUser);
       userIdRef.current = sessionUser?.id ?? null;
       setAuthLoading(false);
+      const restoredProfile = sessionUser ? await loadProfileForUser(sessionUser.id) : null;
+      if (!sessionUser) {
+        setAnalyticalProfileState(null);
+        setAnalyticalProfileError(null);
+        setAnalyticalProfileLoading(false);
+      }
 
       coordinator.init(sessionUser?.id ?? null);
 
@@ -479,6 +559,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         } catch (error) {
           console.warn("Could not load your account preference.", error);
         }
+      }
+      if (restoredProfile?.onboardingCompleted && restoredProfile.primaryRole) {
+        initialPersona = mapRoleToPersona(
+          restoredProfile.primaryRole,
+          [restoredProfile.fieldOfStudy, ...restoredProfile.analyticalObjectives].join(" "),
+        );
       }
       setPersonaState(initialPersona);
       personaRef.current = initialPersona;
@@ -549,12 +635,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         clearAccountWorkingState();
       }
       userIdRef.current = changedUserId;
+      if (changedUser) {
+        setAnalyticalProfileLoading(true);
+        setAnalyticalProfileError(null);
+      }
       setUser(changedUser);
       setAuthLoading(false);
       coordinator.init(changedUser?.id ?? null);
       const supabase = getSupabaseClient();
 
       if (changedUser) {
+        void loadProfileForUser(changedUser.id);
         setPersona(changedUser.persona);
         if (isSupabaseConfigured()) {
           void supabase
@@ -599,6 +690,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             });
         }
       } else {
+        setAnalyticalProfileState(null);
+        setAnalyticalProfileError(null);
+        setAnalyticalProfileLoading(false);
         // Prevent data leaks on signout
         const pList = loadProjectsForUser(null);
         setProjects(pList);
@@ -612,7 +706,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       unsubscribeCoordinator();
       unsubscribeAuth();
     };
-  }, [clearAccountWorkingState, setActive, setPersona]);
+  }, [clearAccountWorkingState, loadProfileForUser, setActive, setPersona]);
 
   const commit = useCallback(
     (next: ProjectMeta[]): boolean => {
@@ -1965,14 +2059,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           setProjects(loadProjectsForUser(res.user.id));
         }
         userIdRef.current = res.user.id;
+        setAnalyticalProfileLoading(true);
+        setAnalyticalProfileError(null);
         setUser(res.user);
         setPersona(res.user.persona);
+        await loadProfileForUser(res.user.id);
         coordinator.init(res.user.id);
         setCloudSyncStatus((prev) => ({ ...prev, lastSyncedAt: nowIso() }));
       }
       return res;
     },
-    [clearAccountWorkingState, setPersona],
+    [clearAccountWorkingState, loadProfileForUser, setPersona],
   );
 
   const handleLogin = useCallback(
@@ -1984,14 +2081,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           setProjects(loadProjectsForUser(res.user.id));
         }
         userIdRef.current = res.user.id;
+        setAnalyticalProfileLoading(true);
+        setAnalyticalProfileError(null);
         setUser(res.user);
         setPersona(res.user.persona);
+        await loadProfileForUser(res.user.id);
         coordinator.init(res.user.id);
         setCloudSyncStatus((prev) => ({ ...prev, lastSyncedAt: nowIso() }));
       }
       return res;
     },
-    [clearAccountWorkingState, setPersona],
+    [clearAccountWorkingState, loadProfileForUser, setPersona],
   );
 
   const handleLogout = useCallback(() => {
@@ -2229,6 +2329,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     loadProjectReports: handleLoadProjectReports,
     persona,
     setPersona,
+    analyticalProfile,
+    analyticalProfileLoading,
+    analyticalProfileError,
+    refreshAnalyticalProfile,
+    saveAnalyticalProfile,
     user,
     authLoading,
     login: handleLogin,

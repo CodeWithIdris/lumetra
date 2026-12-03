@@ -30,6 +30,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import type { ProjectMeta } from "@/lib/persistence/projects";
 import { toast } from "sonner";
+import { getProfileRecommendations } from "@/lib/persistence/analytical-profile";
 
 export const Route = createFileRoute("/app")({
   head: () =>
@@ -123,6 +124,7 @@ function Overview() {
     loadFile,
     persona,
     active,
+    analyticalProfile,
   } = useStore();
   const navigate = useNavigate();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -131,7 +133,10 @@ function Overview() {
   const currentPersona = PERSONAS[persona];
   const PersonaIcon = ROLE_ICONS[persona] || Cpu;
   const recent = [...projects].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 8);
-  const routines = PERSONA_ROUTINES[persona] || [];
+  const recommendations = getProfileRecommendations(analyticalProfile);
+  const routines = analyticalProfile?.onboardingCompleted
+    ? [...recommendations.routines, ...(PERSONA_ROUTINES[persona] || [])]
+    : recommendations.routines;
 
   const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -189,6 +194,13 @@ function Overview() {
           </Button>
         </div>
       </div>
+
+      <section className="rounded border border-blue-100 bg-gradient-to-r from-blue-50/70 to-white px-4 py-3">
+        <p className="text-sm font-medium text-slate-900">{recommendations.welcome}</p>
+        <p className="mt-1 text-xs text-slate-600">
+          Suggestions are tailored to your profile; every analytical tool remains available.
+        </p>
+      </section>
 
       {/* Recent Projects Table Section */}
       <section className="space-y-2.5">
@@ -258,7 +270,8 @@ function Overview() {
                   navigate({ to: "/workspace" });
                 }}
               >
-                Load {currentPersona.shortRole} Sample Dataset
+                Load {analyticalProfile?.onboardingCompleted ? `${currentPersona.shortRole} ` : ""}
+                Sample Dataset
               </Button>
               <Button
                 variant="outline"
@@ -360,6 +373,51 @@ function Overview() {
         )}
       </section>
 
+      <section className="grid gap-3.5 sm:grid-cols-3">
+        <div className="rounded border border-slate-200 bg-white p-4">
+          <h2 className="text-xs font-semibold text-slate-900">Suggested workflows</h2>
+          <ul className="mt-2 space-y-2">
+            {recommendations.workflows.map((item) => (
+              <li key={item} className="text-[11px] leading-relaxed text-slate-600">
+                • {item}
+              </li>
+            ))}
+          </ul>
+        </div>
+        <div className="rounded border border-slate-200 bg-white p-4">
+          <h2 className="text-xs font-semibold text-slate-900">Learning resources</h2>
+          <ul className="mt-2 space-y-2">
+            {recommendations.resources.map((item) => (
+              <li key={item} className="text-[11px] leading-relaxed text-slate-600">
+                • {item}
+              </li>
+            ))}
+          </ul>
+          <Link
+            to="/learn"
+            className="mt-3 inline-block text-[11px] font-medium text-blue-600 hover:underline"
+          >
+            Browse Learn →
+          </Link>
+        </div>
+        <div className="rounded border border-slate-200 bg-white p-4">
+          <h2 className="text-xs font-semibold text-slate-900">Suggested next actions</h2>
+          <ul className="mt-2 space-y-2">
+            {recommendations.nextActions.map((item) => (
+              <li key={item} className="text-[11px] leading-relaxed text-slate-600">
+                • {item}
+              </li>
+            ))}
+          </ul>
+          <Link
+            to="/settings"
+            className="mt-3 inline-block text-[11px] font-medium text-blue-600 hover:underline"
+          >
+            Update your profile →
+          </Link>
+        </div>
+      </section>
+
       {/* Purposeful Analytical Workbench Section (Utilizes Space Intentionally) */}
       <section className="grid gap-3.5 sm:grid-cols-2 pt-1">
         {/* Panel 1: Domain Analytical Capabilities */}
@@ -368,7 +426,7 @@ function Overview() {
             <div className="flex items-center gap-2">
               <PersonaIcon className="size-4 text-blue-600" />
               <h2 className="text-xs font-semibold text-slate-900">
-                {currentPersona.shortRole} Analytical Routines
+                {recommendations.label} Analytical Routines
               </h2>
             </div>
             <Link

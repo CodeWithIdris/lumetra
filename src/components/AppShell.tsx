@@ -1,4 +1,4 @@
-import { Link, useRouterState } from "@tanstack/react-router";
+import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useEffect, useState, type ReactNode } from "react";
 import { useStore } from "@/lib/store";
 import { PERSONAS, type PersonaId } from "@/lib/stats/personas";
@@ -50,7 +50,19 @@ const PERSONA_ICONS: Record<PersonaId, typeof Cpu> = {
 
 export function AppShell({ children }: { children: ReactNode }) {
   const path = useRouterState({ select: (s) => s.location.pathname });
-  const { active, activeProject, persona, setPersona, user, persistenceState } = useStore();
+  const navigate = useNavigate();
+  const {
+    active,
+    activeProject,
+    persona,
+    setPersona,
+    user,
+    persistenceState,
+    analyticalProfile,
+    analyticalProfileLoading,
+    analyticalProfileError,
+    authLoading,
+  } = useStore();
   const [authOpen, setAuthOpen] = useState(false);
   const [authTab, setAuthTab] = useState<"signup" | "login" | "magic" | "reset">("signup");
   const [personaOpen, setPersonaOpen] = useState(false);
@@ -65,10 +77,43 @@ export function AppShell({ children }: { children: ReactNode }) {
     return () => document.removeEventListener("keydown", closeOnEscape);
   }, [mobileMenuOpen]);
 
-  const isPublicRoute = path === "/" || path === "/login" || path === "/signup";
+  const isPublicRoute =
+    path === "/" || path === "/login" || path === "/signup" || path === "/onboarding";
   const isActive = (to: string) => (to === "/app" ? path === "/app" : path.startsWith(to));
   const PersonaIcon = PERSONA_ICONS[persona] || Cpu;
-  const currentPersona = PERSONAS[persona];
+  const profileLabel = analyticalProfile?.onboardingCompleted
+    ? analyticalProfile.primaryRole === "Other"
+      ? analyticalProfile.otherRoleDescription || "Other role"
+      : analyticalProfile.primaryRole || "Analytical Workspace"
+    : "Analytical Workspace";
+
+  useEffect(() => {
+    if (
+      authLoading ||
+      analyticalProfileLoading ||
+      analyticalProfileError ||
+      !user ||
+      path === "/signup"
+    )
+      return;
+    if (path === "/onboarding") {
+      if (analyticalProfile?.onboardingCompleted) {
+        void navigate({ to: "/app", replace: true });
+      }
+      return;
+    }
+    if (!analyticalProfile?.onboardingCompleted) {
+      void navigate({ to: "/onboarding", replace: true });
+    }
+  }, [
+    analyticalProfile?.onboardingCompleted,
+    analyticalProfileError,
+    analyticalProfileLoading,
+    authLoading,
+    navigate,
+    path,
+    user,
+  ]);
 
   // Route title mapping for top bar
   const pageTitle =
@@ -322,12 +367,12 @@ export function AppShell({ children }: { children: ReactNode }) {
               <button
                 onClick={() => setPersonaOpen(!personaOpen)}
                 className="flex items-center gap-1.5 rounded border border-slate-200 bg-slate-50/80 px-2.5 h-7 text-xs font-medium text-slate-700 hover:bg-slate-100 hover:text-slate-900 transition-colors"
-                title="Change professional analytical context"
+                title="Your profile role and default analytical engine"
                 aria-expanded={personaOpen}
                 aria-controls="persona-menu-list"
               >
                 <PersonaIcon className="size-3.5 text-blue-600 shrink-0" />
-                <span className="hidden sm:inline">{currentPersona.shortRole}</span>
+                <span className="hidden sm:inline">{profileLabel}</span>
                 <ChevronDown className="size-3 text-slate-400" />
               </button>
 
@@ -337,11 +382,11 @@ export function AppShell({ children }: { children: ReactNode }) {
                   <div
                     id="persona-menu-list"
                     role="group"
-                    aria-label="Professional Context"
+                    aria-label="Default analytical engine"
                     className="absolute right-0 top-full z-50 mt-1 w-64 rounded-md border border-slate-200 bg-white p-1 shadow-lg"
                   >
                     <div className="px-2 py-1.5 text-[11px] font-medium text-slate-400 border-b border-slate-100">
-                      Professional Context
+                      Default analytical engine
                     </div>
                     {(Object.keys(PERSONAS) as PersonaId[]).map((pId) => {
                       const p = PERSONAS[pId];
