@@ -139,7 +139,9 @@ describe("signup email feedback", () => {
     fireEvent.submit(form);
 
     expect(
-      await screen.findByText("Check your inbox for a verification link to finish creating your account."),
+      await screen.findByText(
+        "Check your inbox for a verification link to finish creating your account.",
+      ),
     ).toBeInTheDocument();
     expect(mocks.register).toHaveBeenCalledTimes(1);
   });

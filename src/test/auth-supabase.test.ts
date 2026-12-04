@@ -109,24 +109,27 @@ describe("User Authentication & Profile Persistence", () => {
     { code: "email_exists", message: "User already registered" },
     { code: "user_already_exists", message: "User already registered" },
     { code: undefined, message: "User already registered" },
-  ])("returns a neutral possible-existing result for duplicate registration errors", async (error) => {
-    saveActivePersona("product");
-    vi.spyOn(supabase.auth, "signUp").mockResolvedValueOnce({
-      data: { user: null, session: null },
-      error: error as never,
-    });
+  ])(
+    "returns a neutral possible-existing result for duplicate registration errors",
+    async (error) => {
+      saveActivePersona("product");
+      vi.spyOn(supabase.auth, "signUp").mockResolvedValueOnce({
+        data: { user: null, session: null },
+        error: error as never,
+      });
 
-    const result = await registerUser(
-      "existing@example.com",
-      "secretPassword123",
-      "Researcher",
-      "engineer",
-    );
+      const result = await registerUser(
+        "existing@example.com",
+        "secretPassword123",
+        "Researcher",
+        "engineer",
+      );
 
-    expect(result).toEqual({ user: null, emailMayBeRegistered: true });
-    expect(loadStoredUser()).toBeNull();
-    expect(loadActivePersona()).toBe("product");
-  });
+      expect(result).toEqual({ user: null, emailMayBeRegistered: true });
+      expect(loadStoredUser()).toBeNull();
+      expect(loadActivePersona()).toBe("product");
+    },
+  );
 
   it("treats Supabase's obfuscated existing-account response as possibly registered", async () => {
     vi.spyOn(supabase.auth, "signUp").mockResolvedValueOnce({
@@ -235,16 +238,10 @@ describe("User Authentication & Profile Persistence", () => {
     });
 
     await expect(
-      registerUser(
-        "existing@example.com",
-        "secretPassword123",
-        "Researcher",
-        "engineer",
-      ),
+      registerUser("existing@example.com", "secretPassword123", "Researcher", "engineer"),
     ).resolves.toEqual({
       user: null,
-      error:
-        "Registration could not be completed securely. Please sign in or reset your password.",
+      error: "Registration could not be completed securely. Please sign in or reset your password.",
     });
     expect(loadStoredUser()).toBeNull();
   });

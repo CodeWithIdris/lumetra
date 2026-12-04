@@ -398,6 +398,7 @@ export function AuthModal({ open, onOpenChange, defaultTab = "login" }: AuthModa
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     required
+                    minLength={2}
                     className="h-8 border-slate-300 bg-white text-xs text-slate-900"
                   />
                 </div>
@@ -417,9 +418,7 @@ export function AuthModal({ open, onOpenChange, defaultTab = "login" }: AuthModa
                     }}
                     required
                     className="h-8 border-slate-300 bg-white text-xs text-slate-900"
-                    aria-describedby={
-                      signupEmailFeedback ? "auth-modal-email-feedback" : undefined
-                    }
+                    aria-describedby={signupEmailFeedback ? "auth-modal-email-feedback" : undefined}
                     aria-invalid={signupEmailFeedback === "invalid" ? true : undefined}
                   />
                   {signupEmailFeedback && (
@@ -437,16 +436,20 @@ export function AuthModal({ open, onOpenChange, defaultTab = "login" }: AuthModa
                   )}
                 </div>
                 <div className="space-y-1">
-                  <Label htmlFor="auth-modal-password" className="text-xs font-medium text-slate-700">
+                  <Label
+                    htmlFor="auth-modal-password"
+                    className="text-xs font-medium text-slate-700"
+                  >
                     Password
                   </Label>
                   <Input
                     id="auth-modal-password"
                     type="password"
-                    placeholder="At least 6 characters"
+                    placeholder="At least 8 characters"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     required
+                    minLength={8}
                     className="h-8 border-slate-300 bg-white text-xs text-slate-900"
                   />
                 </div>

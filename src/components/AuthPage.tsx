@@ -145,9 +145,7 @@ export function AuthPage({ mode }: AuthPageProps) {
           possiblyRegisteredEmail.current = email.trim().toLowerCase();
           setEmailFeedback("possible-existing");
         } else if (result.emailConfirmationRequired) {
-          setNotice(
-            "Check your inbox for a verification link to finish creating your account.",
-          );
+          setNotice("Check your inbox for a verification link to finish creating your account.");
         } else if (result.user) {
           await navigate({ to: "/app" });
         }
@@ -242,9 +240,7 @@ export function AuthPage({ mode }: AuthPageProps) {
                       : undefined
                   }
                   aria-invalid={
-                    mode === "signup" && !isReset && emailFeedback === "invalid"
-                      ? true
-                      : undefined
+                    mode === "signup" && !isReset && emailFeedback === "invalid" ? true : undefined
                   }
                 />
                 {mode === "signup" && !isReset && emailFeedback && (
