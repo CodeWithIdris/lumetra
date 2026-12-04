@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Dialog,
   DialogContent,
@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useStore } from "@/lib/store";
 import { PERSONAS, type PersonaId } from "@/lib/stats/personas";
+import { isValidEmailAddress } from "@/lib/persistence/auth";
 import { toast } from "sonner";
 import { User, KeyRound, ArrowLeft, CheckCircle2, Loader2, LogOut } from "lucide-react";
 
@@ -46,25 +47,58 @@ export function AuthModal({ open, onOpenChange, defaultTab = "login" }: AuthModa
   const [magicSent, setMagicSent] = useState(false);
   const [resetSent, setResetSent] = useState(false);
   const [verifyNotice, setVerifyNotice] = useState<string | null>(null);
+  const [signupEmailFeedback, setSignupEmailFeedback] = useState<
+    "invalid" | "possible-existing" | null
+  >(null);
+  const registrationInFlight = useRef(false);
+  const possiblyRegisteredEmail = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (tab !== "signup" || !email.trim()) return;
+    const timer = window.setTimeout(() => {
+      if (!isValidEmailAddress(email)) setSignupEmailFeedback("invalid");
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [email, tab]);
 
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading || registrationInFlight.current) return;
+    if (!isValidEmailAddress(email)) {
+      setSignupEmailFeedback("invalid");
+      return;
+    }
+    if (possiblyRegisteredEmail.current === email.trim().toLowerCase()) {
+      setSignupEmailFeedback("possible-existing");
+      return;
+    }
+    registrationInFlight.current = true;
     setLoading(true);
     setVerifyNotice(null);
-    const res = await register(email, password, name, selectedPersona);
-    setLoading(false);
-    if (res.error) {
-      toast.error(res.error);
-    } else {
-      if (res.user?.provider === "supabase" && !res.user?.emailConfirmed) {
+    try {
+      const res = await register(email.trim().toLowerCase(), password, name, selectedPersona);
+      if (res.error) {
+        toast.error(res.error);
+      } else if (res.emailMayBeRegistered) {
+        possiblyRegisteredEmail.current = email.trim().toLowerCase();
+        setSignupEmailFeedback("possible-existing");
         setVerifyNotice(
-          "Confirmation email sent! Please check your inbox to verify your email address.",
+          "This email may already be registered. Try signing in or resetting your password.",
+        );
+      } else if (res.emailConfirmationRequired) {
+        setVerifyNotice(
+          "If registration is available for this address, check your inbox for a verification link.",
         );
         toast.info("Please verify your email address to complete registration.");
       } else {
         toast.success(`Welcome to Lumetra, ${res.user?.name || "Researcher"}!`);
         onOpenChange(false);
       }
+    } catch {
+      toast.error("Registration could not be completed. Please try again.");
+    } finally {
+      setLoading(false);
+      registrationInFlight.current = false;
     }
   };
 
@@ -246,10 +280,31 @@ export function AuthModal({ open, onOpenChange, defaultTab = "login" }: AuthModa
                     type="email"
                     placeholder="researcher@institution.org"
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
+                    onChange={(e) => {
+                      setEmail(e.target.value);
+                      setSignupEmailFeedback(null);
+                      setVerifyNotice(null);
+                    }}
                     required
                     className="h-8 border-slate-300 bg-white text-xs text-slate-900"
+                    aria-describedby={
+                      signupEmailFeedback ? "auth-modal-email-feedback" : undefined
+                    }
+                    aria-invalid={signupEmailFeedback === "invalid" ? true : undefined}
                   />
+                  {signupEmailFeedback && (
+                    <p
+                      id="auth-modal-email-feedback"
+                      className={`text-[11px] leading-snug ${
+                        signupEmailFeedback === "invalid" ? "text-red-700" : "text-slate-600"
+                      }`}
+                      role={signupEmailFeedback === "invalid" ? "alert" : "status"}
+                    >
+                      {signupEmailFeedback === "invalid"
+                        ? "Invalid email address."
+                        : "This email may already be registered. Try signing in or resetting your password."}
+                    </p>
+                  )}
                 </div>
                 <div className="space-y-1">
                   <div className="flex items-center justify-between">

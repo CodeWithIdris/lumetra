@@ -1,11 +1,12 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, ArrowRight, Check, Eye, EyeOff, LockKeyhole, ShieldCheck } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useStore } from "@/lib/store";
 import { isSupabaseConfigured } from "@/integrations/supabase/client";
+import { isValidEmailAddress } from "@/lib/persistence/auth";
 import "../styles/auth-page.css";
 
 type AuthPageProps = { mode: "login" | "signup" };
@@ -86,6 +87,17 @@ export function AuthPage({ mode }: AuthPageProps) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [emailFeedback, setEmailFeedback] = useState<"invalid" | "possible-existing" | null>(null);
+  const registrationInFlight = useRef(false);
+  const possiblyRegisteredEmail = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (mode !== "signup" || isReset || !email.trim()) return;
+    const timer = window.setTimeout(() => {
+      if (!isValidEmailAddress(email)) setEmailFeedback("invalid");
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [email, isReset, mode]);
 
   const title = isReset
     ? "Reset your password"
@@ -97,11 +109,25 @@ export function AuthPage({ mode }: AuthPageProps) {
     event.preventDefault();
     setError("");
     setNotice("");
+    if (loading || registrationInFlight.current) return;
     if (!isSupabaseConfigured()) {
       setError("Account sign-in is not available right now. Please try again later.");
       return;
     }
+    if (!isReset && !isValidEmailAddress(email)) {
+      setEmailFeedback("invalid");
+      return;
+    }
+    if (
+      mode === "signup" &&
+      !isReset &&
+      possiblyRegisteredEmail.current === email.trim().toLowerCase()
+    ) {
+      setEmailFeedback("possible-existing");
+      return;
+    }
 
+    registrationInFlight.current = true;
     setLoading(true);
     try {
       if (isReset) {
@@ -112,12 +138,15 @@ export function AuthPage({ mode }: AuthPageProps) {
           setError("We couldn't send a reset link. Check the email address and try again.");
         }
       } else if (mode === "signup") {
-        const result = await register(email, password, name, "scientist");
+        const result = await register(email.trim().toLowerCase(), password, name, "scientist");
         if (result.error) {
           setError(result.error);
+        } else if (result.emailMayBeRegistered) {
+          possiblyRegisteredEmail.current = email.trim().toLowerCase();
+          setEmailFeedback("possible-existing");
         } else if (result.emailConfirmationRequired) {
           setNotice(
-            "If registration is available for this address, check your inbox for a verification link. If you already have an account, sign in or reset your password.",
+            "Check your inbox for a verification link to finish creating your account.",
           );
         } else if (result.user) {
           await navigate({ to: "/app" });
@@ -134,6 +163,7 @@ export function AuthPage({ mode }: AuthPageProps) {
       setError("Something went wrong while contacting the sign-in service. Please try again.");
     } finally {
       setLoading(false);
+      registrationInFlight.current = false;
     }
   }
 
@@ -197,11 +227,39 @@ export function AuthPage({ mode }: AuthPageProps) {
                   type="email"
                   autoComplete="email"
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    setEmailFeedback(null);
+                    setError("");
+                    setNotice("");
+                  }}
                   required
                   placeholder="you@example.com"
                   className="auth-input"
+                  aria-describedby={
+                    mode === "signup" && !isReset && emailFeedback
+                      ? "auth-email-feedback"
+                      : undefined
+                  }
+                  aria-invalid={
+                    mode === "signup" && !isReset && emailFeedback === "invalid"
+                      ? true
+                      : undefined
+                  }
                 />
+                {mode === "signup" && !isReset && emailFeedback && (
+                  <p
+                    id="auth-email-feedback"
+                    className={`text-[11px] leading-snug ${
+                      emailFeedback === "invalid" ? "text-red-700" : "text-slate-600"
+                    }`}
+                    role={emailFeedback === "invalid" ? "alert" : "status"}
+                  >
+                    {emailFeedback === "invalid"
+                      ? "Invalid email address."
+                      : "This email may already be registered. Try signing in or resetting your password."}
+                  </p>
+                )}
               </div>
               {!isReset && (
                 <div className="auth-field">

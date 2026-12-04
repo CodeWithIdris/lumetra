@@ -17,6 +17,11 @@ import {
 } from "@/integrations/supabase/client";
 import { getSupabaseClient } from "./supabase";
 
+export function isValidEmailAddress(email: string): boolean {
+  const normalized = email.trim();
+  return normalized.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized);
+}
+
 export interface UserProfile {
   id: string;
   email: string;
@@ -160,11 +165,16 @@ export async function registerWithEmailPassword(
   password: string,
   name: string,
   persona: PersonaId,
-): Promise<{ user: UserProfile | null; emailConfirmationRequired?: boolean; error?: string }> {
+): Promise<{
+  user: UserProfile | null;
+  emailConfirmationRequired?: boolean;
+  emailMayBeRegistered?: boolean;
+  error?: string;
+}> {
   const trimmedEmail = email.trim().toLowerCase();
   const trimmedName = name.trim() || trimmedEmail.split("@")[0] || "Researcher";
 
-  if (!trimmedEmail || !trimmedEmail.includes("@")) {
+  if (!isValidEmailAddress(trimmedEmail)) {
     return { user: null, error: "Please enter a valid email address." };
   }
   if (!password || password.length < 8) {
@@ -175,9 +185,9 @@ export async function registerWithEmailPassword(
     return { user: null, error: "Account registration is not available right now." };
   }
 
-  const pendingRegistration = () => ({
+  const possiblyExistingAccount = () => ({
     user: null,
-    emailConfirmationRequired: true,
+    emailMayBeRegistered: true,
   });
 
   try {
@@ -196,12 +206,24 @@ export async function registerWithEmailPassword(
     });
 
     if (error) {
-      if (isDuplicateRegistrationError(error)) return pendingRegistration();
+      if (isDuplicateRegistrationError(error)) return possiblyExistingAccount();
       return { user: null, error: error.message };
     }
 
     if (data.user) {
-      if (data.user.identities?.length === 0) return pendingRegistration();
+      if (!Array.isArray(data.user.identities) || data.user.identities.length === 0) {
+        if (data.session) {
+          const { error: signOutError } = await supabase.auth.signOut({ scope: "local" });
+          if (signOutError) {
+            return {
+              user: null,
+              error:
+                "Registration could not be completed securely. Please sign in or reset your password.",
+            };
+          }
+        }
+        return possiblyExistingAccount();
+      }
       const profile = mapSupabaseUser(data.user);
       saveActivePersona(persona);
       return { user: profile, emailConfirmationRequired: !data.session };
@@ -220,7 +242,7 @@ function isDuplicateRegistrationError(error: {
   if (code && ["email_exists", "user_already_exists", "user_exists"].includes(code)) {
     return true;
   }
-  return /^(user already registered|email already (?:exists|registered))\.?$/i.test(
+  return /\b(?:user|email(?: address)?)\b.*\balready (?:registered|exists)\b/i.test(
     error.message.trim(),
   );
 }
@@ -234,7 +256,7 @@ export async function loginWithEmailPassword(
 ): Promise<{ user: UserProfile | null; error?: string }> {
   const trimmedEmail = email.trim().toLowerCase();
 
-  if (!trimmedEmail || !trimmedEmail.includes("@")) {
+  if (!isValidEmailAddress(trimmedEmail)) {
     return { user: null, error: "Please enter a valid email address." };
   }
   if (!password) {
@@ -267,7 +289,7 @@ export async function loginWithEmailPassword(
  */
 export async function sendMagicLink(email: string): Promise<{ success: boolean; error?: string }> {
   const trimmedEmail = email.trim().toLowerCase();
-  if (!trimmedEmail || !trimmedEmail.includes("@")) {
+  if (!isValidEmailAddress(trimmedEmail)) {
     return { success: false, error: "Please enter a valid email address." };
   }
 
@@ -304,7 +326,7 @@ export async function sendPasswordReset(
   email: string,
 ): Promise<{ success: boolean; error?: string }> {
   const trimmedEmail = email.trim().toLowerCase();
-  if (!trimmedEmail || !trimmedEmail.includes("@")) {
+  if (!isValidEmailAddress(trimmedEmail)) {
     return { success: false, error: "Please enter a valid email address." };
   }
 
@@ -447,6 +469,7 @@ export async function registerUser(
   user: UserProfile | null;
   error?: string;
   emailConfirmationRequired?: boolean;
+  emailMayBeRegistered?: boolean;
 }> {
   const res = await registerWithEmailPassword(email, pass, name, persona);
   return {
@@ -454,6 +477,9 @@ export async function registerUser(
     ...(res.error ? { error: res.error } : {}),
     ...(res.emailConfirmationRequired !== undefined
       ? { emailConfirmationRequired: res.emailConfirmationRequired }
+      : {}),
+    ...(res.emailMayBeRegistered !== undefined
+      ? { emailMayBeRegistered: res.emailMayBeRegistered }
       : {}),
   };
 }

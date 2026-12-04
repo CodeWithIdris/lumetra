@@ -57,6 +57,7 @@ describe("User Authentication & Profile Persistence", () => {
         user: {
           id: "usr_mock",
           email: "sre.lead@company.internal",
+          identities: [{ provider: "email", identity_id: "usr_mock" }],
           user_metadata: { name: "Alex SRE", persona: "engineer" },
           created_at: new Date().toISOString(),
           confirmed_at: new Date().toISOString(),
@@ -86,6 +87,7 @@ describe("User Authentication & Profile Persistence", () => {
         user: {
           id: "usr_case",
           email: "researcher@example.com",
+          identities: [{ provider: "email", identity_id: "usr_case" }],
           user_metadata: { name: "Researcher", persona: "engineer" },
           created_at: new Date().toISOString(),
           app_metadata: {},
@@ -107,7 +109,8 @@ describe("User Authentication & Profile Persistence", () => {
     { code: "email_exists", message: "User already registered" },
     { code: "user_already_exists", message: "User already registered" },
     { code: undefined, message: "User already registered" },
-  ])("returns a generic confirmation response for duplicate registration errors", async (error) => {
+  ])("returns a neutral possible-existing result for duplicate registration errors", async (error) => {
+    saveActivePersona("product");
     vi.spyOn(supabase.auth, "signUp").mockResolvedValueOnce({
       data: { user: null, session: null },
       error: error as never,
@@ -120,10 +123,12 @@ describe("User Authentication & Profile Persistence", () => {
       "engineer",
     );
 
-    expect(result).toEqual({ user: null, emailConfirmationRequired: true });
+    expect(result).toEqual({ user: null, emailMayBeRegistered: true });
+    expect(loadStoredUser()).toBeNull();
+    expect(loadActivePersona()).toBe("product");
   });
 
-  it("treats Supabase's obfuscated existing-account response as pending registration", async () => {
+  it("treats Supabase's obfuscated existing-account response as possibly registered", async () => {
     vi.spyOn(supabase.auth, "signUp").mockResolvedValueOnce({
       data: {
         user: {
@@ -147,7 +152,66 @@ describe("User Authentication & Profile Persistence", () => {
       "engineer",
     );
 
-    expect(result).toEqual({ user: null, emailConfirmationRequired: true });
+    expect(result).toEqual({ user: null, emailMayBeRegistered: true });
+    expect(loadStoredUser()).toBeNull();
+  });
+
+  it("treats a missing identities array as ambiguous rather than a new registration", async () => {
+    vi.spyOn(supabase.auth, "signUp").mockResolvedValueOnce({
+      data: {
+        user: {
+          id: "ambiguous-user",
+          email: "existing@example.com",
+          user_metadata: {},
+          created_at: new Date().toISOString(),
+          app_metadata: {},
+          aud: "authenticated",
+        } as unknown as User,
+        session: null,
+      },
+      error: null,
+    });
+
+    const result = await registerUser(
+      "existing@example.com",
+      "secretPassword123",
+      "Researcher",
+      "engineer",
+    );
+
+    expect(result).toEqual({ user: null, emailMayBeRegistered: true });
+    expect(loadStoredUser()).toBeNull();
+  });
+
+  it("clears a session if an ambiguous signup response unexpectedly includes one", async () => {
+    const signOut = vi.spyOn(supabase.auth, "signOut").mockResolvedValueOnce({
+      error: null,
+    } as never);
+    vi.spyOn(supabase.auth, "signUp").mockResolvedValueOnce({
+      data: {
+        user: {
+          id: "ambiguous-user",
+          email: "existing@example.com",
+          identities: [],
+          user_metadata: {},
+          created_at: new Date().toISOString(),
+          app_metadata: {},
+          aud: "authenticated",
+        } as unknown as User,
+        session: { access_token: "unexpected" },
+      } as never,
+      error: null,
+    });
+
+    const result = await registerUser(
+      "existing@example.com",
+      "secretPassword123",
+      "Researcher",
+      "engineer",
+    );
+
+    expect(result).toEqual({ user: null, emailMayBeRegistered: true });
+    expect(signOut).toHaveBeenCalledWith({ scope: "local" });
   });
 
   it("validates password length and email format", async () => {

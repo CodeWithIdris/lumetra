@@ -196,6 +196,8 @@ export interface Store {
     user: UserProfile | null;
     error?: string;
     emailConfirmationRequired?: boolean;
+    emailMayBeRegistered?: boolean;
+    emailMayBeRegistered?: boolean;
   }>;
   logout: () => void;
   magicLink: (email: string) => Promise<{ success: boolean; error?: string }>;
