@@ -214,6 +214,41 @@ describe("User Authentication & Profile Persistence", () => {
     expect(signOut).toHaveBeenCalledWith({ scope: "local" });
   });
 
+  it("fails safely when an ambiguous signup session cannot be cleared", async () => {
+    vi.spyOn(supabase.auth, "signOut").mockResolvedValueOnce({
+      error: { message: "Sign out failed" },
+    } as never);
+    vi.spyOn(supabase.auth, "signUp").mockResolvedValueOnce({
+      data: {
+        user: {
+          id: "ambiguous-user",
+          email: "existing@example.com",
+          identities: [],
+          user_metadata: {},
+          created_at: new Date().toISOString(),
+          app_metadata: {},
+          aud: "authenticated",
+        } as unknown as User,
+        session: { access_token: "unexpected" },
+      } as never,
+      error: null,
+    });
+
+    await expect(
+      registerUser(
+        "existing@example.com",
+        "secretPassword123",
+        "Researcher",
+        "engineer",
+      ),
+    ).resolves.toEqual({
+      user: null,
+      error:
+        "Registration could not be completed securely. Please sign in or reset your password.",
+    });
+    expect(loadStoredUser()).toBeNull();
+  });
+
   it("validates password length and email format", async () => {
     const invalidEmail = await registerUser("bademail", "pass123", "User", "engineer");
     expect(invalidEmail.error).toContain("valid email");

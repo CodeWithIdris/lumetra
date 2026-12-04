@@ -82,9 +82,6 @@ export function AuthModal({ open, onOpenChange, defaultTab = "login" }: AuthModa
       } else if (res.emailMayBeRegistered) {
         possiblyRegisteredEmail.current = email.trim().toLowerCase();
         setSignupEmailFeedback("possible-existing");
-        setVerifyNotice(
-          "This email may already be registered. Try signing in or resetting your password.",
-        );
       } else if (res.emailConfirmationRequired) {
         setVerifyNotice(
           "If registration is available for this address, check your inbox for a verification link.",
@@ -282,29 +279,10 @@ export function AuthModal({ open, onOpenChange, defaultTab = "login" }: AuthModa
                     value={email}
                     onChange={(e) => {
                       setEmail(e.target.value);
-                      setSignupEmailFeedback(null);
-                      setVerifyNotice(null);
                     }}
                     required
                     className="h-8 border-slate-300 bg-white text-xs text-slate-900"
-                    aria-describedby={
-                      signupEmailFeedback ? "auth-modal-email-feedback" : undefined
-                    }
-                    aria-invalid={signupEmailFeedback === "invalid" ? true : undefined}
                   />
-                  {signupEmailFeedback && (
-                    <p
-                      id="auth-modal-email-feedback"
-                      className={`text-[11px] leading-snug ${
-                        signupEmailFeedback === "invalid" ? "text-red-700" : "text-slate-600"
-                      }`}
-                      role={signupEmailFeedback === "invalid" ? "alert" : "status"}
-                    >
-                      {signupEmailFeedback === "invalid"
-                        ? "Invalid email address."
-                        : "This email may already be registered. Try signing in or resetting your password."}
-                    </p>
-                  )}
                 </div>
                 <div className="space-y-1">
                   <div className="flex items-center justify-between">
@@ -411,8 +389,11 @@ export function AuthModal({ open, onOpenChange, defaultTab = "login" }: AuthModa
 
               <form onSubmit={handleRegister} className="space-y-3">
                 <div className="space-y-1">
-                  <Label className="text-xs font-medium text-slate-700">Full Name</Label>
+                  <Label htmlFor="auth-modal-name" className="text-xs font-medium text-slate-700">
+                    Full Name
+                  </Label>
                   <Input
+                    id="auth-modal-name"
                     placeholder="e.g. Dr. Alex Mercer"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
@@ -421,19 +402,46 @@ export function AuthModal({ open, onOpenChange, defaultTab = "login" }: AuthModa
                   />
                 </div>
                 <div className="space-y-1">
-                  <Label className="text-xs font-medium text-slate-700">Email Address</Label>
+                  <Label htmlFor="auth-modal-email" className="text-xs font-medium text-slate-700">
+                    Email Address
+                  </Label>
                   <Input
+                    id="auth-modal-email"
                     type="email"
                     placeholder="researcher@institution.org"
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
+                    onChange={(e) => {
+                      setEmail(e.target.value);
+                      setSignupEmailFeedback(null);
+                      setVerifyNotice(null);
+                    }}
                     required
                     className="h-8 border-slate-300 bg-white text-xs text-slate-900"
+                    aria-describedby={
+                      signupEmailFeedback ? "auth-modal-email-feedback" : undefined
+                    }
+                    aria-invalid={signupEmailFeedback === "invalid" ? true : undefined}
                   />
+                  {signupEmailFeedback && (
+                    <p
+                      id="auth-modal-email-feedback"
+                      className={`text-[11px] leading-snug ${
+                        signupEmailFeedback === "invalid" ? "text-red-700" : "text-slate-600"
+                      }`}
+                      role={signupEmailFeedback === "invalid" ? "alert" : "status"}
+                    >
+                      {signupEmailFeedback === "invalid"
+                        ? "Invalid email address."
+                        : "This email may already be registered. Try signing in or resetting your password."}
+                    </p>
+                  )}
                 </div>
                 <div className="space-y-1">
-                  <Label className="text-xs font-medium text-slate-700">Password</Label>
+                  <Label htmlFor="auth-modal-password" className="text-xs font-medium text-slate-700">
+                    Password
+                  </Label>
                   <Input
+                    id="auth-modal-password"
                     type="password"
                     placeholder="At least 6 characters"
                     value={password}

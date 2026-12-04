@@ -52,6 +52,21 @@ describe("signup email feedback", () => {
     expect(mocks.register).not.toHaveBeenCalled();
   });
 
+  it("does not show duplicate or syntax feedback for empty or valid email input", async () => {
+    render(<AuthPage mode="signup" />);
+    const email = screen.getByLabelText("Email address");
+
+    expect(email).toHaveValue("");
+    expect(screen.queryByText("Invalid email address.")).not.toBeInTheDocument();
+    expect(screen.queryByText(/may already be registered/)).not.toBeInTheDocument();
+
+    fireEvent.change(email, { target: { value: "analyst@example.org" } });
+    await new Promise((resolve) => window.setTimeout(resolve, 350));
+
+    expect(screen.queryByText("Invalid email address.")).not.toBeInTheDocument();
+    expect(screen.queryByText(/may already be registered/)).not.toBeInTheDocument();
+  });
+
   it("clears stale email validation as soon as the user edits the address", async () => {
     render(<AuthPage mode="signup" />);
     const email = screen.getByLabelText("Email address");
@@ -127,5 +142,32 @@ describe("signup email feedback", () => {
       await screen.findByText("Check your inbox for a verification link to finish creating your account."),
     ).toBeInTheDocument();
     expect(mocks.register).toHaveBeenCalledTimes(1);
+  });
+
+  it("disables registration and ignores repeated submissions while the request is pending", async () => {
+    let finishRegistration!: (result: { user: null; emailMayBeRegistered: true }) => void;
+    mocks.register.mockReturnValue(
+      new Promise((resolve) => {
+        finishRegistration = resolve;
+      }),
+    );
+    render(<AuthPage mode="signup" />);
+    const email = screen.getByLabelText("Email address");
+    const form = email.closest("form");
+    if (!form) throw new Error("Signup form was not rendered.");
+
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Researcher" } });
+    fireEvent.change(email, { target: { value: "analyst@example.org" } });
+    fireEvent.change(screen.getByLabelText("Password"), {
+      target: { value: "valid-password" },
+    });
+    fireEvent.submit(form);
+
+    expect(screen.getByRole("button", { name: /please wait/i })).toBeDisabled();
+    fireEvent.submit(form);
+    expect(mocks.register).toHaveBeenCalledTimes(1);
+
+    finishRegistration({ user: null, emailMayBeRegistered: true });
+    expect(await screen.findByText(/may already be registered/)).toBeInTheDocument();
   });
 });
