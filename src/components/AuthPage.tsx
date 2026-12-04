@@ -116,7 +116,9 @@ export function AuthPage({ mode }: AuthPageProps) {
         if (result.error) {
           setError(result.error);
         } else if (result.emailConfirmationRequired) {
-          setNotice("Check your inbox for a verification link to finish creating your account.");
+          setNotice(
+            "If registration is available for this address, check your inbox for a verification link. If you already have an account, sign in or reset your password.",
+          );
         } else if (result.user) {
           await navigate({ to: "/app" });
         }

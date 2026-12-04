@@ -80,6 +80,76 @@ describe("User Authentication & Profile Persistence", () => {
     expect(loadActivePersona()).toBe("engineer");
   });
 
+  it("normalizes email casing before registration", async () => {
+    const signUp = vi.spyOn(supabase.auth, "signUp").mockResolvedValueOnce({
+      data: {
+        user: {
+          id: "usr_case",
+          email: "researcher@example.com",
+          user_metadata: { name: "Researcher", persona: "engineer" },
+          created_at: new Date().toISOString(),
+          app_metadata: {},
+          aud: "authenticated",
+        } as unknown as User,
+        session: null,
+      },
+      error: null,
+    });
+
+    await registerUser("  Researcher@Example.COM ", "secretPassword123", "Researcher", "engineer");
+
+    expect(signUp).toHaveBeenCalledWith(
+      expect.objectContaining({ email: "researcher@example.com" }),
+    );
+  });
+
+  it.each([
+    { code: "email_exists", message: "User already registered" },
+    { code: "user_already_exists", message: "User already registered" },
+    { code: undefined, message: "User already registered" },
+  ])("returns a generic confirmation response for duplicate registration errors", async (error) => {
+    vi.spyOn(supabase.auth, "signUp").mockResolvedValueOnce({
+      data: { user: null, session: null },
+      error: error as never,
+    });
+
+    const result = await registerUser(
+      "existing@example.com",
+      "secretPassword123",
+      "Researcher",
+      "engineer",
+    );
+
+    expect(result).toEqual({ user: null, emailConfirmationRequired: true });
+  });
+
+  it("treats Supabase's obfuscated existing-account response as pending registration", async () => {
+    vi.spyOn(supabase.auth, "signUp").mockResolvedValueOnce({
+      data: {
+        user: {
+          id: "obfuscated-user",
+          email: "existing@example.com",
+          identities: [],
+          user_metadata: {},
+          created_at: new Date().toISOString(),
+          app_metadata: {},
+          aud: "authenticated",
+        } as unknown as User,
+        session: null,
+      },
+      error: null,
+    });
+
+    const result = await registerUser(
+      "existing@example.com",
+      "secretPassword123",
+      "Researcher",
+      "engineer",
+    );
+
+    expect(result).toEqual({ user: null, emailConfirmationRequired: true });
+  });
+
   it("validates password length and email format", async () => {
     const invalidEmail = await registerUser("bademail", "pass123", "User", "engineer");
     expect(invalidEmail.error).toContain("valid email");

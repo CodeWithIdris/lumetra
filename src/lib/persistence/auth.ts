@@ -175,6 +175,11 @@ export async function registerWithEmailPassword(
     return { user: null, error: "Account registration is not available right now." };
   }
 
+  const pendingRegistration = () => ({
+    user: null,
+    emailConfirmationRequired: true,
+  });
+
   try {
     const { data, error } = await supabase.auth.signUp({
       email: trimmedEmail,
@@ -191,10 +196,12 @@ export async function registerWithEmailPassword(
     });
 
     if (error) {
+      if (isDuplicateRegistrationError(error)) return pendingRegistration();
       return { user: null, error: error.message };
     }
 
     if (data.user) {
+      if (data.user.identities?.length === 0) return pendingRegistration();
       const profile = mapSupabaseUser(data.user);
       saveActivePersona(persona);
       return { user: profile, emailConfirmationRequired: !data.session };
@@ -203,6 +210,19 @@ export async function registerWithEmailPassword(
   } catch (e) {
     return { user: null, error: e instanceof Error ? e.message : "Sign up request failed." };
   }
+}
+
+function isDuplicateRegistrationError(error: {
+  code?: string | undefined;
+  message: string;
+}): boolean {
+  const code = error.code?.toLowerCase();
+  if (code && ["email_exists", "user_already_exists", "user_exists"].includes(code)) {
+    return true;
+  }
+  return /^(user already registered|email already (?:exists|registered))\.?$/i.test(
+    error.message.trim(),
+  );
 }
 
 /**
