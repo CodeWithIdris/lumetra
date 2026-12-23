@@ -15,11 +15,13 @@ import {
   welchTTest,
   crosstab,
   linearRegression,
+  oneWayAnova,
   extractPairedPoints,
   type CorrelationResult,
   type WelchResult,
   type CrosstabResult,
   type RegressionResult,
+  type AnovaResult,
   type PairedPoint,
 } from "./advanced";
 import {
@@ -27,6 +29,8 @@ import {
   interpretCorrelation,
   interpretTTest,
   interpretCrosstab,
+  interpretAnova,
+  interpretRegression,
   type AnalysisInterpretation,
 } from "./interpretation";
 import type { PersonaId } from "./personas";
@@ -36,6 +40,8 @@ export type AnalysisType =
   | "correlation"
   | "ttest"
   | "crosstab"
+  | "anova"
+  | "regression"
   | "persona_engineer"
   | "persona_economist"
   | "persona_scientist"
