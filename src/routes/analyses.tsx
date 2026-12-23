@@ -884,6 +884,8 @@ function Analyses() {
                     else if (viewedAnalysis.type === "correlation") runCorrelationCalc();
                     else if (viewedAnalysis.type === "ttest") runTTestCalc();
                     else if (viewedAnalysis.type === "crosstab") runCrosstabCalc();
+                    else if (viewedAnalysis.type === "anova") runAnovaCalc();
+                    else if (viewedAnalysis.type === "regression") runRegressionCalc();
                   }}
                   className="h-6 text-[10px] border-amber-300 text-amber-900 bg-white ml-2 shrink-0"
                 >
@@ -1201,6 +1203,164 @@ function Analyses() {
                       </tbody>
                     </table>
                   </div>
+                </div>
+              ) : null}
+
+              {/* ANOVA Results */}
+              {viewedAnalysis.type === "anova" && Boolean(viewedAnalysis.results["groups"]) ? (
+                <div className="space-y-4">
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                    <div className="rounded border border-slate-200 bg-slate-50 p-3">
+                      <div className="text-[11px] font-medium text-slate-500">F-Statistic</div>
+                      <div className="num mt-1 text-xl font-bold font-mono text-slate-900">
+                        {typeof viewedAnalysis.results["f"] === "number"
+                          ? (viewedAnalysis.results["f"] as number).toFixed(3)
+                          : "—"}
+                      </div>
+                      <div className="text-[10px] text-slate-500 mt-0.5 font-mono">
+                        df = ({String(viewedAnalysis.results["dfBetween"])},{" "}
+                        {String(viewedAnalysis.results["dfWithin"])})
+                      </div>
+                    </div>
+                    <div className="rounded border border-slate-200 bg-slate-50 p-3">
+                      <div className="text-[11px] font-medium text-slate-500">p-Value</div>
+                      <div className="num mt-1 text-xl font-bold font-mono text-slate-900">
+                        {typeof viewedAnalysis.results["pValue"] === "number"
+                          ? (viewedAnalysis.results["pValue"] as number) < 0.001
+                            ? "< 0.001"
+                            : (viewedAnalysis.results["pValue"] as number).toFixed(4)
+                          : "—"}
+                      </div>
+                      <div className="text-[10px] text-slate-500 mt-0.5 font-mono">
+                        {typeof viewedAnalysis.results["pValue"] === "number" &&
+                        (viewedAnalysis.results["pValue"] as number) < 0.05
+                          ? "Statistically significant"
+                          : "Inconclusive"}
+                      </div>
+                    </div>
+                    <div className="rounded border border-slate-200 bg-slate-50 p-3">
+                      <div className="text-[11px] font-medium text-slate-500">Effect Size (η²)</div>
+                      <div className="num mt-1 text-xl font-bold font-mono text-slate-900">
+                        {typeof viewedAnalysis.results["etaSquared"] === "number"
+                          ? (viewedAnalysis.results["etaSquared"] as number).toFixed(3)
+                          : "—"}
+                      </div>
+                      <div className="text-[10px] text-slate-500 mt-0.5">Eta-squared</div>
+                    </div>
+                    <div className="rounded border border-slate-200 bg-slate-50 p-3">
+                      <div className="text-[11px] font-medium text-slate-500">Groups</div>
+                      <div className="num mt-1 text-xl font-bold font-mono text-slate-900">
+                        {Array.isArray(viewedAnalysis.results["groups"])
+                          ? (viewedAnalysis.results["groups"] as unknown[]).length
+                          : "—"}
+                      </div>
+                      <div className="text-[10px] text-slate-500 mt-0.5">
+                        N = {viewedAnalysis.sampleSize.toLocaleString()}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Group Means Table */}
+                  <div className="border border-slate-200 rounded overflow-hidden">
+                    <table className="w-full text-xs text-left">
+                      <thead className="bg-slate-50 text-slate-600 font-medium border-b border-slate-200">
+                        <tr>
+                          <th className="px-3 py-2">Group</th>
+                          <th className="px-3 py-2 text-right">Sample (n)</th>
+                          <th className="px-3 py-2 text-right">Mean</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 font-mono">
+                        {(
+                          viewedAnalysis.results["groups"] as Array<{
+                            name: string;
+                            n: number;
+                            mean: number;
+                          }>
+                        ).map((g) => (
+                          <tr key={g.name}>
+                            <td className="px-3 py-2 font-semibold text-slate-900">{g.name}</td>
+                            <td className="px-3 py-2 text-right text-slate-700">{g.n}</td>
+                            <td className="px-3 py-2 text-right text-slate-900 font-semibold">
+                              {fmt(g.mean)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {typeof viewedAnalysis.results["note"] === "string" && (
+                    <div className="rounded border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-900">
+                      {viewedAnalysis.results["note"] as string}
+                    </div>
+                  )}
+                </div>
+              ) : null}
+
+              {/* OLS Regression Results */}
+              {viewedAnalysis.type === "regression" ? (
+                <div className="space-y-4">
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                    <div className="rounded border border-slate-200 bg-slate-50 p-3">
+                      <div className="text-[11px] font-medium text-slate-500">Slope (b₁)</div>
+                      <div className="num mt-1 text-xl font-bold font-mono text-slate-900">
+                        {fmt(viewedAnalysis.results["slope"] as number | null, 4)}
+                      </div>
+                      <div className="text-[10px] text-slate-500 mt-0.5 font-mono">
+                        SE = {fmt(viewedAnalysis.results["slopeSE"] as number | null, 4)}
+                      </div>
+                    </div>
+                    <div className="rounded border border-slate-200 bg-slate-50 p-3">
+                      <div className="text-[11px] font-medium text-slate-500">Intercept (b₀)</div>
+                      <div className="num mt-1 text-xl font-bold font-mono text-slate-900">
+                        {fmt(viewedAnalysis.results["intercept"] as number | null, 4)}
+                      </div>
+                    </div>
+                    <div className="rounded border border-slate-200 bg-slate-50 p-3">
+                      <div className="text-[11px] font-medium text-slate-500">R²</div>
+                      <div className="num mt-1 text-xl font-bold font-mono text-slate-900">
+                        {typeof viewedAnalysis.results["rSquared"] === "number"
+                          ? (viewedAnalysis.results["rSquared"] as number).toFixed(4)
+                          : "—"}
+                      </div>
+                      <div className="text-[10px] text-slate-500 mt-0.5">
+                        Adj. R²:{" "}
+                        {typeof viewedAnalysis.results["adjustedRSquared"] === "number"
+                          ? (viewedAnalysis.results["adjustedRSquared"] as number).toFixed(4)
+                          : "—"}
+                      </div>
+                    </div>
+                    <div className="rounded border border-slate-200 bg-slate-50 p-3">
+                      <div className="text-[11px] font-medium text-slate-500">Slope p-Value</div>
+                      <div className="num mt-1 text-xl font-bold font-mono text-slate-900">
+                        {typeof viewedAnalysis.results["slopeP"] === "number"
+                          ? (viewedAnalysis.results["slopeP"] as number) < 0.001
+                            ? "< 0.001"
+                            : (viewedAnalysis.results["slopeP"] as number).toFixed(4)
+                          : "—"}
+                      </div>
+                      <div className="text-[10px] text-slate-500 mt-0.5 font-mono">
+                        n = {viewedAnalysis.sampleSize}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Model equation */}
+                  {viewedAnalysis.results["slope"] !== null && viewedAnalysis.results["intercept"] !== null && (
+                    <div className="rounded border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-mono text-slate-800">
+                      <span className="font-semibold text-slate-600">Model: </span>
+                      {viewedAnalysis.variables[0]} = {fmt(viewedAnalysis.results["intercept"] as number | null, 4)}{" "}
+                      {typeof viewedAnalysis.results["slope"] === "number" && (viewedAnalysis.results["slope"] as number) >= 0 ? "+ " : ""}
+                      {fmt(viewedAnalysis.results["slope"] as number | null, 4)} × {viewedAnalysis.variables[1]}
+                    </div>
+                  )}
+
+                  {typeof viewedAnalysis.results["note"] === "string" && (
+                    <div className="rounded border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-900">
+                      {viewedAnalysis.results["note"] as string}
+                    </div>
+                  )}
                 </div>
               ) : null}
 

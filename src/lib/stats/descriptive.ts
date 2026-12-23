@@ -10,9 +10,17 @@ export interface NumericSummary {
   invalid: number;
   mean: number | null;
   median: number | null;
+  mode: string | null;
   min: number | null;
   max: number | null;
+  variance: number | null;
   sd: number | null;
+  se: number | null;
+  q1: number | null;
+  q3: number | null;
+  iqr: number | null;
+  skewness: number | null;
+  kurtosis: number | null;
 }
 
 export function toNumbers(values: (number | string | null | undefined)[]): {
@@ -73,42 +81,124 @@ export function describe(nums: number[], missing = 0, invalid = 0): NumericSumma
   const values = nums.filter(Number.isFinite);
   const invalidCount = invalid + nums.length - values.length;
   const n = values.length;
-  if (n === 0)
-    return {
-      n: 0,
-      missing,
-      invalid: invalidCount,
-      mean: null,
-      median: null,
-      min: null,
-      max: null,
-      sd: null,
-    };
+  const empty: NumericSummary = {
+    n: 0,
+    missing,
+    invalid: invalidCount,
+    mean: null,
+    median: null,
+    mode: null,
+    min: null,
+    max: null,
+    variance: null,
+    sd: null,
+    se: null,
+    q1: null,
+    q3: null,
+    iqr: null,
+    skewness: null,
+    kurtosis: null,
+  };
+  if (n === 0) return empty;
+
+  // ---- Mean via Welford's numerically stable scaled algorithm ----
+  // Scale prevents overflow for extreme values (e.g. ±1e308).
   let scale = 0;
   for (const x of values) scale = Math.max(scale, Math.abs(x));
+
   let normalizedMean = 0;
-  let m2 = 0;
+  let m2 = 0; // Σ(x_i/scale - mean/scale)² — Welford running sum of squared deviations (scaled)
   let min = Infinity;
   let max = -Infinity;
   for (let i = 0; i < n; i++) {
     const x = scale === 0 ? 0 : values[i]! / scale;
     const delta = x - normalizedMean;
     normalizedMean += delta / (i + 1);
-    m2 += delta * (x - normalizedMean);
+    const delta2 = x - normalizedMean;
+    m2 += delta * delta2;
     if (x < min) min = x;
     if (x > max) max = x;
   }
+
+  const meanVal = normalizedMean * scale;
+
+  // ---- Sample SD and variance ----
+  // Compute sd in scaled space first to avoid scale² overflow.
+  const sdScaled = n < 2 ? null : Math.sqrt(m2 / (n - 1));
+  const sd = sdScaled !== null && Number.isFinite(sdScaled) ? sdScaled * scale : null;
+  const variance = sd !== null ? (Number.isFinite(sd * sd) ? sd * sd : null) : null;
+  const se = sd !== null ? sd / Math.sqrt(n) : null;
+
+  // ---- Sorted values (original scale) for median and quantiles ----
   const sorted = [...values].sort((a, b) => a - b);
-  const sd = n < 2 ? null : Math.sqrt(m2 / (n - 1)) * scale;
+
+  // Hyndman-Fan Type 7 (R default, Excel QUARTILE.INC).
+  // Operates directly on the original sorted values — no scaling.
+  function quantileHF7(sortedArr: number[], p: number): number | null {
+    const arrN = sortedArr.length;
+    if (arrN === 0 || !Number.isFinite(p) || p < 0 || p > 1) return null;
+    const h = (arrN - 1) * p;
+    const lo = Math.floor(h);
+    const hi = Math.ceil(h);
+    if (lo === hi) return sortedArr[lo]!;
+    const frac = h - lo;
+    return sortedArr[lo]! * (1 - frac) + sortedArr[hi]! * frac;
+  }
+
+  const q1 = quantileHF7(sorted, 0.25);
+  const q3 = quantileHF7(sorted, 0.75);
+  const iqr = q1 !== null && q3 !== null ? q3 - q1 : null;
+
+  // ---- Higher moments (skewness and kurtosis) ----
+  // Compute biased Fisher-Pearson population moment coefficients directly on
+  // mean-centred original values. No scaling needed here (moments are dimensionless).
+  let ss = 0, m3acc = 0, m4acc = 0;
+  for (const v of values) {
+    const d = v - meanVal;
+    ss += d * d;
+    m3acc += d * d * d;
+    m4acc += d * d * d * d;
+  }
+  const m2pop = ss / n;          // population variance
+  const m3pop = m3acc / n;       // third population central moment
+  const m4pop = m4acc / n;       // fourth population central moment
+
+  const skewness =
+    n >= 3 && m2pop > 0 && Number.isFinite(m3pop)
+      ? m3pop / Math.pow(m2pop, 1.5)
+      : null;
+  const kurtosis =
+    n >= 4 && m2pop > 0 && Number.isFinite(m4pop)
+      ? m4pop / (m2pop * m2pop) - 3
+      : null;
+
+  // ---- Mode: most frequent value; null if all values are unique ----
+  const freq = new Map<number, number>();
+  for (const v of values) freq.set(v, (freq.get(v) ?? 0) + 1);
+  let maxFreq = 0;
+  let modeVal: number | null = null;
+  for (const [v, c] of freq.entries()) {
+    if (c > maxFreq) { maxFreq = c; modeVal = v; }
+  }
+  const mode = maxFreq > 1 && modeVal !== null ? fmt(modeVal) : null;
+
   return {
     n,
     missing,
     invalid: invalidCount,
-    mean: normalizedMean * scale,
+    mean: meanVal,
     median: median(sorted),
-    min: values.length === 0 ? null : Math.min(min * scale, max * scale),
-    max: values.length === 0 ? null : Math.max(min * scale, max * scale),
+    mode,
+    min: scale === 0 ? 0 : min * scale,
+    max: scale === 0 ? 0 : max * scale,
+    variance: variance !== null && Number.isFinite(variance) ? variance : null,
     sd: sd !== null && Number.isFinite(sd) ? sd : null,
+    se: se !== null && Number.isFinite(se) ? se : null,
+    q1,
+    q3,
+    iqr,
+    skewness: skewness !== null && Number.isFinite(skewness) ? skewness : null,
+    kurtosis: kurtosis !== null && Number.isFinite(kurtosis) ? kurtosis : null,
   };
 }
 
