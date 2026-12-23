@@ -1,5 +1,5 @@
 import { fmt } from "./descriptive";
-import type { CorrelationResult, WelchResult, CrosstabResult } from "./advanced";
+import type { CorrelationResult, WelchResult, CrosstabResult, AnovaResult, RegressionResult } from "./advanced";
 import type {
   TailLatencyResult,
   SloBreachResult,
@@ -548,4 +548,115 @@ export function interpretOddsRatio(
     limitations,
     recommendations,
   };
+}
+
+export function interpretAnova(
+  numCol: string,
+  groupCol: string,
+  res: AnovaResult,
+): AnalysisInterpretation {
+  const { f, dfBetween, dfWithin, pValue, etaSquared, groups, note } = res;
+  const k = groups.length;
+  const N = groups.reduce((s, g) => s + g.n, 0);
+
+  const observed: string[] = [
+    `One-way ANOVA: comparing "${numCol}" across ${k} levels of "${groupCol}" (total N = ${N}).`,
+    ...groups.map(
+      (g) =>
+        `Group "${g.name}": n = ${g.n}, mean = ${fmt(g.mean)}.`,
+    ),
+  ];
+
+  const inference: string[] = [];
+  if (f !== null && pValue !== null) {
+    inference.push(
+      `F(${dfBetween}, ${dfWithin}) = ${f.toFixed(3)}, p = ${pValue < 0.001 ? "< 0.001" : pValue.toFixed(4)}.`,
+    );
+    inference.push(
+      pValue < 0.05
+        ? `Statistically significant difference in group means (α = 0.05).`
+        : `No statistically significant difference between group means at α = 0.05 (p = ${pValue.toFixed(4)}). This does not prove equality.`,
+    );
+    if (etaSquared !== null) {
+      const effect =
+        etaSquared >= 0.14 ? "large" : etaSquared >= 0.06 ? "medium" : "small";
+      inference.push(
+        `Effect size: η² = ${etaSquared.toFixed(3)}, indicating a ${effect} proportion of variance explained.`,
+      );
+    }
+  } else {
+    inference.push(note ?? "F-statistic could not be computed.");
+  }
+
+  const assumptions: string[] = [
+    "Independent observations within and between groups.",
+    "Approximately normal distribution of residuals within each group.",
+    "Homogeneity of within-group variances (homoscedasticity); not formally tested here.",
+  ];
+
+  const limitations: string[] = [
+    "ANOVA tests whether at least one group mean differs; it does not identify which groups differ.",
+    "Statistical significance does not imply practical importance.",
+    N < 20 ? `Small total sample (N = ${N}) reduces statistical power.` : "",
+  ].filter(Boolean);
+
+  const recommendations: string[] = [
+    "If significant, follow up with post-hoc pairwise comparisons (e.g. Tukey HSD) to identify specific differences.",
+    "Examine within-group distributions before interpreting means.",
+  ];
+
+  return { observedResults: observed, statisticalInference: inference, assumptions, limitations, recommendations };
+}
+
+export function interpretRegression(
+  depCol: string,
+  predCol: string,
+  res: RegressionResult,
+): AnalysisInterpretation {
+  const { n, slope, intercept, rSquared, slopeSE, slopeP, note } = res;
+
+  const observed: string[] = [
+    `Simple OLS regression: "${depCol}" (outcome) on "${predCol}" (predictor), n = ${n} complete pairs.`,
+    slope !== null && intercept !== null
+      ? `Fitted equation: ${depCol} = ${fmt(intercept, 4)} + ${fmt(slope, 4)} × ${predCol}.`
+      : "Regression equation could not be estimated.",
+    rSquared !== null
+      ? `R² = ${rSquared.toFixed(4)}: the predictor accounts for ${(rSquared * 100).toFixed(1)}% of variance in the outcome.`
+      : "",
+  ].filter(Boolean);
+
+  const inference: string[] = [];
+  if (slope !== null && slopeP !== null && slopeSE !== null) {
+    const tStat = slopeSE > 0 ? slope / slopeSE : null;
+    inference.push(
+      `Slope = ${fmt(slope, 4)} (SE = ${fmt(slopeSE, 4)}, t = ${tStat !== null ? tStat.toFixed(3) : "—"}, p = ${slopeP < 0.001 ? "< 0.001" : slopeP.toFixed(4)}).`,
+    );
+    inference.push(
+      slopeP < 0.05
+        ? "The slope is statistically significant (α = 0.05)."
+        : `The slope is not statistically significant at α = 0.05 (p = ${slopeP.toFixed(4)}).`,
+    );
+  } else {
+    inference.push(note ?? "Slope inference is unavailable.");
+  }
+
+  const assumptions: string[] = [
+    "Linear relationship between predictor and outcome.",
+    "Independent and identically distributed residuals.",
+    "Constant residual variance (homoscedasticity).",
+    "Approximate normality of residuals for valid p-values.",
+  ];
+
+  const limitations: string[] = [
+    "CRITICAL: This OLS model describes association in the observed sample; it does not establish causation.",
+    "Unmeasured confounders may account for the observed association.",
+    n < 30 ? `Small sample (n = ${n}) increases sensitivity to influential observations.` : "",
+  ].filter(Boolean);
+
+  const recommendations: string[] = [
+    "Inspect a residual plot to check linearity and homoscedasticity.",
+    "Check for influential observations (high leverage, Cook's distance).",
+  ];
+
+  return { observedResults: observed, statisticalInference: inference, assumptions, limitations, recommendations };
 }

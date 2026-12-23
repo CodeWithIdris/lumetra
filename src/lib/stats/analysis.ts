@@ -702,3 +702,148 @@ export function createPersonaSavedAnalysis(
     methodNotes,
   };
 }
+
+export function createAnovaSavedAnalysis(ds: Dataset, numCol: string, groupCol: string): SavedAnalysis {
+  const idxNum = ds.columns.indexOf(numCol);
+  const idxGrp = ds.columns.indexOf(groupCol);
+  if (idxNum === -1 || idxGrp === -1) {
+    throw new Error(`Columns "${numCol}" and "${groupCol}" must exist in dataset.`);
+  }
+
+  const numVals = columnValues(ds, idxNum);
+  const grpVals = columnValues(ds, idxGrp);
+
+  const groups = new Map<string, number[]>();
+  let missingCount = 0;
+
+  for (let i = 0; i < ds.rows.length; i++) {
+    const y = numVals[i];
+    const g = grpVals[i];
+    if (y == null || g == null || !isNumeric(y)) {
+      missingCount++;
+      continue;
+    }
+    const arr = groups.get(g) ?? [];
+    arr.push(Number(y));
+    groups.set(g, arr);
+  }
+
+  const distinctGroups = [...groups.keys()];
+  if (distinctGroups.length < 2) {
+    throw new Error(
+      `Grouping column "${groupCol}" needs at least 2 distinct groups (found ${distinctGroups.length}).`,
+    );
+  }
+
+  const groupData = distinctGroups.map((name) => ({ name, values: groups.get(name) ?? [] }));
+  const result: AnovaResult = oneWayAnova(groupData);
+  const interpretation = interpretAnova(numCol, groupCol, result);
+
+  const totalN = result.groups.reduce((s, g) => s + g.n, 0);
+  const dfBetween = result.dfBetween;
+  const dfWithin = result.dfWithin;
+  const ssBetween = result.f !== null && result.f > 0 && dfBetween > 0
+    ? (result.f * (result.f !== null ? (result.etaSquared !== null ? result.etaSquared : 0) * (dfBetween + dfWithin) : 0))
+    : null;
+
+  return {
+    id: "analysis_" + Math.random().toString(36).slice(2, 9) + Date.now().toString(36),
+    name: `One-Way ANOVA: ${numCol} by ${groupCol}`,
+    type: "anova",
+    timestamp: new Date().toISOString(),
+    datasetId: ds.id,
+    datasetName: ds.name,
+    datasetSignature: computeDatasetSignature(ds),
+    variables: [numCol, groupCol],
+    configuration: { numCol, groupCol, groupCount: distinctGroups.length },
+    sampleSize: totalN,
+    missingCount,
+    missingHandling: "Pairwise complete deletion: excluded if numeric or group value is missing.",
+    results: {
+      groups: result.groups,
+      f: result.f,
+      dfBetween: result.dfBetween,
+      dfWithin: result.dfWithin,
+      pValue: result.pValue,
+      etaSquared: result.etaSquared,
+      note: result.note,
+    },
+    interpretation,
+    methodNotes: [
+      "One-way ANOVA via total/between/within sum-of-squares decomposition.",
+      "F-statistic: MS_between / MS_within. p-value derived from F-distribution upper tail.",
+      "Eta-squared (η²) = SS_between / SS_total; a measure of proportion of variance explained.",
+      "Equal-variance (homoscedasticity) assumption not verified here.",
+    ],
+  };
+}
+
+export function createRegressionSavedAnalysis(
+  ds: Dataset,
+  depCol: string,
+  predCol: string,
+): SavedAnalysis {
+  const idxDep = ds.columns.indexOf(depCol);
+  const idxPred = ds.columns.indexOf(predCol);
+  if (idxDep === -1 || idxPred === -1) {
+    throw new Error(`Columns "${depCol}" and "${predCol}" must exist in dataset.`);
+  }
+
+  const rawDep = columnValues(ds, idxDep);
+  const rawPred = columnValues(ds, idxPred);
+
+  const numDep = rawDep.map((v) => (v !== null && isNumeric(v) ? Number(v) : null));
+  const numPred = rawPred.map((v) => (v !== null && isNumeric(v) ? Number(v) : null));
+
+  const points = extractPairedPoints(numPred, numDep);
+  const pairedPred = points.map((p) => p.x);
+  const pairedDep = points.map((p) => p.y);
+
+  const result: RegressionResult = linearRegression(pairedPred, pairedDep);
+
+  let missingCount = 0;
+  for (let i = 0; i < ds.rows.length; i++) {
+    if (numDep[i] === null || numPred[i] === null) missingCount++;
+  }
+
+  const adjustedRSquared =
+    result.rSquared !== null && result.n >= 3
+      ? 1 - (1 - result.rSquared) * ((result.n - 1) / (result.n - 2))
+      : null;
+
+  const interpretation = interpretRegression(depCol, predCol, result);
+
+  return {
+    id: "analysis_" + Math.random().toString(36).slice(2, 9) + Date.now().toString(36),
+    name: `Simple OLS Regression: ${depCol} ~ ${predCol}`,
+    type: "regression",
+    timestamp: new Date().toISOString(),
+    datasetId: ds.id,
+    datasetName: ds.name,
+    datasetSignature: computeDatasetSignature(ds),
+    variables: [depCol, predCol],
+    configuration: { depCol, predCol },
+    sampleSize: result.n,
+    missingCount,
+    missingHandling: "Pairwise complete deletion: pairs with any missing coordinate excluded.",
+    results: {
+      n: result.n,
+      slope: result.slope,
+      intercept: result.intercept,
+      rSquared: result.rSquared,
+      adjustedRSquared,
+      slopeSE: result.slopeSE,
+      slopeP: result.slopeP,
+      note: result.note,
+      points,
+    },
+    interpretation,
+    methodNotes: [
+      "Ordinary least squares (OLS): minimises sum of squared residuals.",
+      "R² = proportion of variance in the outcome explained by the predictor.",
+      `Adjusted R² corrects for model degrees of freedom: 1 − (1 − R²) × (n − 1) / (n − 2).`,
+      "Slope SE and p-value from t-distribution with n − 2 degrees of freedom.",
+      "Regression describes association in this sample; it does not establish causation.",
+    ],
+  };
+}

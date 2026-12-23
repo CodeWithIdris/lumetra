@@ -13,6 +13,8 @@ import {
   createCorrelationSavedAnalysis,
   createTTestSavedAnalysis,
   createCrosstabSavedAnalysis,
+  createAnovaSavedAnalysis,
+  createRegressionSavedAnalysis,
   reconstructCorrelationChartData,
   isAnalysisStale,
   type DescriptiveReport,
@@ -65,7 +67,15 @@ const ROLE_ICONS: Record<PersonaId, typeof Cpu> = {
   clinical: HeartPulse,
 };
 
-type EngineId = "personalized" | "descriptive" | "correlation" | "ttest" | "crosstab" | "history";
+type EngineId =
+  | "personalized"
+  | "descriptive"
+  | "correlation"
+  | "ttest"
+  | "crosstab"
+  | "anova"
+  | "regression"
+  | "history";
 
 const CATALOGUE = [
   {
@@ -96,6 +106,18 @@ const CATALOGUE = [
     id: "crosstab" as const,
     name: "Cross-Tabulation & Chi-Square",
     desc: "Two-way contingency tables with Pearson chi-square independence test.",
+    ready: true,
+  },
+  {
+    id: "anova" as const,
+    name: "One-Way ANOVA",
+    desc: "Compare means across three or more groups with F-test and effect size.",
+    ready: true,
+  },
+  {
+    id: "regression" as const,
+    name: "Simple Linear Regression",
+    desc: "OLS regression: slope, intercept, R², SE, p-value and adjusted R².",
     ready: true,
   },
   {
@@ -151,6 +173,14 @@ function Analyses() {
   const [crossRowCol, setCrossRowCol] = useState<string>("");
   const [crossColCol, setCrossColCol] = useState<string>("");
 
+  // ANOVA state
+  const [anovaNumCol, setAnovaNumCol] = useState<string>("");
+  const [anovaGrpCol, setAnovaGrpCol] = useState<string>("");
+
+  // Regression state
+  const [regrDepCol, setRegrDepCol] = useState<string>("");
+  const [regrPredCol, setRegrPredCol] = useState<string>("");
+
   // Currently viewed analysis
   const [viewedAnalysis, setViewedAnalysis] = useState<SavedAnalysis | null>(null);
 
@@ -167,6 +197,18 @@ function Analyses() {
     if (categoricalProfiles.length >= 2) {
       setCrossRowCol(categoricalProfiles[0]!.name);
       setCrossColCol(categoricalProfiles[1]!.name);
+    }
+    // ANOVA defaults: first numeric, first categorical
+    if (numericProfiles.length >= 1 && categoricalProfiles.length >= 1) {
+      setAnovaNumCol(numericProfiles[0]!.name);
+      setAnovaGrpCol(categoricalProfiles[0]!.name);
+    }
+    // Regression defaults: first two numeric columns
+    if (numericProfiles.length >= 2) {
+      setRegrDepCol(numericProfiles[0]!.name);
+      setRegrPredCol(numericProfiles[1]!.name);
+    } else if (numericProfiles.length === 1) {
+      setRegrDepCol(numericProfiles[0]!.name);
     }
   }, [ds?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -244,6 +286,43 @@ function Analyses() {
       toast.success("Cross-tabulation calculated and saved to history.");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Cross-tabulation calculation failed.");
+    }
+  }
+
+  function runAnovaCalc() {
+    if (!ds) return;
+    setError(null);
+    if (!anovaNumCol || !anovaGrpCol) {
+      return setError("Please select a numeric outcome variable and a categorical grouping variable.");
+    }
+    try {
+      const saved = createAnovaSavedAnalysis(ds, anovaNumCol, anovaGrpCol);
+      saveAnalysis(saved);
+      setViewedAnalysis(saved);
+      setStatus("analysed");
+      toast.success("One-Way ANOVA calculated and saved to history.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "ANOVA calculation failed.");
+    }
+  }
+
+  function runRegressionCalc() {
+    if (!ds) return;
+    setError(null);
+    if (!regrDepCol || !regrPredCol) {
+      return setError("Please select a dependent (outcome) variable and a predictor variable.");
+    }
+    if (regrDepCol === regrPredCol) {
+      return setError("Dependent variable and predictor variable must be different columns.");
+    }
+    try {
+      const saved = createRegressionSavedAnalysis(ds, regrDepCol, regrPredCol);
+      saveAnalysis(saved);
+      setViewedAnalysis(saved);
+      setStatus("analysed");
+      toast.success("Regression analysis calculated and saved to history.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Regression calculation failed.");
     }
   }
 
@@ -611,7 +690,113 @@ function Analyses() {
             </div>
           )}
 
-          {/* ENGINE 6: SAVED ANALYSES LIST */}
+          {/* ENGINE 6: ONE-WAY ANOVA CONFIGURATION */}
+          {activeEngine === "anova" && (
+            <div className="pt-3 space-y-3">
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-medium text-slate-600">
+                  Dependent Variable (Numeric):
+                </label>
+                <select
+                  value={anovaNumCol}
+                  onChange={(e) => setAnovaNumCol(e.target.value)}
+                  className="w-full rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-900"
+                >
+                  <option value="">Select numeric variable...</option>
+                  {numericProfiles.map((c) => (
+                    <option key={c.name} value={c.name}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-medium text-slate-600">
+                  Grouping Variable (≥2 Levels):
+                </label>
+                <select
+                  value={anovaGrpCol}
+                  onChange={(e) => setAnovaGrpCol(e.target.value)}
+                  className="w-full rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-900"
+                >
+                  <option value="">Select grouping variable...</option>
+                  {categoricalProfiles.map((c) => (
+                    <option key={c.name} value={c.name}>
+                      {c.name} ({c.distinct} levels)
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="rounded border border-slate-100 bg-slate-50 p-2 text-[11px] text-slate-500 leading-relaxed">
+                ANOVA tests whether means differ across groups. Requires ≥2 groups, each with ≥1 numeric value.
+              </div>
+
+              <Button
+                className="w-full bg-blue-600 text-xs text-white hover:bg-blue-700 font-medium h-7.5"
+                onClick={runAnovaCalc}
+                disabled={!anovaNumCol || !anovaGrpCol}
+              >
+                Run One-Way ANOVA
+              </Button>
+            </div>
+          )}
+
+          {/* ENGINE 7: SIMPLE LINEAR REGRESSION CONFIGURATION */}
+          {activeEngine === "regression" && (
+            <div className="pt-3 space-y-3">
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-medium text-slate-600">
+                  Dependent Variable — Y (Outcome):
+                </label>
+                <select
+                  value={regrDepCol}
+                  onChange={(e) => setRegrDepCol(e.target.value)}
+                  className="w-full rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-900"
+                >
+                  <option value="">Select outcome variable...</option>
+                  {numericProfiles.map((c) => (
+                    <option key={c.name} value={c.name}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-[11px] font-medium text-slate-600">
+                  Predictor Variable — X (Independent):
+                </label>
+                <select
+                  value={regrPredCol}
+                  onChange={(e) => setRegrPredCol(e.target.value)}
+                  className="w-full rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-900"
+                >
+                  <option value="">Select predictor variable...</option>
+                  {numericProfiles.map((c) => (
+                    <option key={c.name} value={c.name}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="rounded border border-slate-100 bg-slate-50 p-2 text-[11px] text-slate-500 leading-relaxed">
+                Estimates Y = intercept + slope × X using ordinary least squares. Requires ≥3 complete pairs.
+              </div>
+
+              <Button
+                className="w-full bg-blue-600 text-xs text-white hover:bg-blue-700 font-medium h-7.5"
+                onClick={runRegressionCalc}
+                disabled={!regrDepCol || !regrPredCol || regrDepCol === regrPredCol}
+              >
+                Run OLS Regression
+              </Button>
+            </div>
+          )}
+
+          {/* ENGINE 8: SAVED ANALYSES LIST */}
           {activeEngine === "history" && (
             <div className="pt-3 space-y-2">
               <div className="text-[11px] font-medium text-slate-500">
