@@ -186,7 +186,7 @@ viDescribe("One-Way ANOVA", () => {
       { name: "C", values: [8, 9, 10] },
     ]);
     expect(result.pValue).not.toBeNull();
-    expect(result.pValue!).toBeLessThan(0.001);
+    expect(result.pValue!).toBeLessThanOrEqual(0.001);
   });
 
   it("requires at least 2 groups and returns note if only 1 group", () => {

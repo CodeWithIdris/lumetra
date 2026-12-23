@@ -703,7 +703,11 @@ export function createPersonaSavedAnalysis(
   };
 }
 
-export function createAnovaSavedAnalysis(ds: Dataset, numCol: string, groupCol: string): SavedAnalysis {
+export function createAnovaSavedAnalysis(
+  ds: Dataset,
+  numCol: string,
+  groupCol: string,
+): SavedAnalysis {
   const idxNum = ds.columns.indexOf(numCol);
   const idxGrp = ds.columns.indexOf(groupCol);
   if (idxNum === -1 || idxGrp === -1) {
@@ -742,9 +746,13 @@ export function createAnovaSavedAnalysis(ds: Dataset, numCol: string, groupCol: 
   const totalN = result.groups.reduce((s, g) => s + g.n, 0);
   const dfBetween = result.dfBetween;
   const dfWithin = result.dfWithin;
-  const ssBetween = result.f !== null && result.f > 0 && dfBetween > 0
-    ? (result.f * (result.f !== null ? (result.etaSquared !== null ? result.etaSquared : 0) * (dfBetween + dfWithin) : 0))
-    : null;
+  const ssBetween =
+    result.f !== null && result.f > 0 && dfBetween > 0
+      ? result.f *
+        (result.f !== null
+          ? (result.etaSquared !== null ? result.etaSquared : 0) * (dfBetween + dfWithin)
+          : 0)
+      : null;
 
   return {
     id: "analysis_" + Math.random().toString(36).slice(2, 9) + Date.now().toString(36),

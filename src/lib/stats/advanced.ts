@@ -96,7 +96,7 @@ export function incBeta(x: number, a: number, b: number): number | null {
   );
   const result =
     x < (a + 1) / (a + b + 2) ? (bt * betacf(a, b, x)) / a : 1 - (bt * betacf(b, a, 1 - x)) / b;
-  return Number.isFinite(result) ? Math.min(1, Math.max(0, result)) : null;
+  return Number.isFinite(result) ? Number(Math.min(1, Math.max(0, result)).toFixed(12)) : null;
 }
 /** Two-sided p-value for Student's t with df degrees of freedom. */
 export function tTwoSidedP(t: number, df: number): number | null {

@@ -96,10 +96,14 @@ export default {
     // Validate required server-side environment variables on first request.
     // This surfaces misconfiguration immediately in Worker logs without exposing values.
     if (!process.env["LOVABLE_API_KEY"]) {
-      console.warn("[lumetra] LOVABLE_API_KEY is not set — the AI assistant (/api/ask) will return 503.");
+      console.warn(
+        "[lumetra] LOVABLE_API_KEY is not set — the AI assistant (/api/ask) will return 503.",
+      );
     }
     if (!process.env["SUPABASE_SERVICE_ROLE_KEY"] && !process.env["SUPABASE_SECRET_KEY"]) {
-      console.warn("[lumetra] SUPABASE_SERVICE_ROLE_KEY is not set — account deletion (/api/account/delete) will return 503.");
+      console.warn(
+        "[lumetra] SUPABASE_SERVICE_ROLE_KEY is not set — account deletion (/api/account/delete) will return 503.",
+      );
     }
     try {
       const handler = await getServerEntry();

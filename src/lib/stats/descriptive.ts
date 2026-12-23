@@ -152,25 +152,23 @@ export function describe(nums: number[], missing = 0, invalid = 0): NumericSumma
   // ---- Higher moments (skewness and kurtosis) ----
   // Compute biased Fisher-Pearson population moment coefficients directly on
   // mean-centred original values. No scaling needed here (moments are dimensionless).
-  let ss = 0, m3acc = 0, m4acc = 0;
+  let ss = 0,
+    m3acc = 0,
+    m4acc = 0;
   for (const v of values) {
     const d = v - meanVal;
     ss += d * d;
     m3acc += d * d * d;
     m4acc += d * d * d * d;
   }
-  const m2pop = ss / n;          // population variance
-  const m3pop = m3acc / n;       // third population central moment
-  const m4pop = m4acc / n;       // fourth population central moment
+  const m2pop = ss / n; // population variance
+  const m3pop = m3acc / n; // third population central moment
+  const m4pop = m4acc / n; // fourth population central moment
 
   const skewness =
-    n >= 3 && m2pop > 0 && Number.isFinite(m3pop)
-      ? m3pop / Math.pow(m2pop, 1.5)
-      : null;
+    n >= 3 && m2pop > 0 && Number.isFinite(m3pop) ? m3pop / Math.pow(m2pop, 1.5) : null;
   const kurtosis =
-    n >= 4 && m2pop > 0 && Number.isFinite(m4pop)
-      ? m4pop / (m2pop * m2pop) - 3
-      : null;
+    n >= 4 && m2pop > 0 && Number.isFinite(m4pop) ? m4pop / (m2pop * m2pop) - 3 : null;
 
   // ---- Mode: most frequent value; null if all values are unique ----
   const freq = new Map<number, number>();
@@ -178,7 +176,10 @@ export function describe(nums: number[], missing = 0, invalid = 0): NumericSumma
   let maxFreq = 0;
   let modeVal: number | null = null;
   for (const [v, c] of freq.entries()) {
-    if (c > maxFreq) { maxFreq = c; modeVal = v; }
+    if (c > maxFreq) {
+      maxFreq = c;
+      modeVal = v;
+    }
   }
   const mode = maxFreq > 1 && modeVal !== null ? fmt(modeVal) : null;
 

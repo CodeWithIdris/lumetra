@@ -14,7 +14,23 @@ export function NumericTable({ report }: { report: DescriptiveReport }) {
         <thead className="border-b bg-muted/50">
           <tr>
             <th className={th}>Column</th>
-            {["n", "Missing", "Mean", "Median", "Mode", "Min", "Max", "Variance", "SD (n−1)", "SE", "Q1", "Q3", "IQR", "Skewness", "Kurtosis"].map((h) => (
+            {[
+              "n",
+              "Missing",
+              "Mean",
+              "Median",
+              "Mode",
+              "Min",
+              "Max",
+              "Variance",
+              "SD (n−1)",
+              "SE",
+              "Q1",
+              "Q3",
+              "IQR",
+              "Skewness",
+              "Kurtosis",
+            ].map((h) => (
               <th key={h} className={`${th} text-right`}>
                 {h}
               </th>
@@ -27,11 +43,22 @@ export function NumericTable({ report }: { report: DescriptiveReport }) {
               <td className={`${td} font-medium`}>{column}</td>
               {[s.n, s.missing, s.mean, s.median].map((v, i) => (
                 <td key={i} className={`${td} num text-right`}>
-                  {typeof v === "number" ? fmt(v) : v ?? "—"}
+                  {typeof v === "number" ? fmt(v) : (v ?? "—")}
                 </td>
               ))}
               <td className={`${td} num text-right`}>{s.mode ?? "—"}</td>
-              {[s.min, s.max, s.variance, s.sd, s.se, s.q1, s.q3, s.iqr, s.skewness, s.kurtosis].map((v, i) => (
+              {[
+                s.min,
+                s.max,
+                s.variance,
+                s.sd,
+                s.se,
+                s.q1,
+                s.q3,
+                s.iqr,
+                s.skewness,
+                s.kurtosis,
+              ].map((v, i) => (
                 <td key={i + 5} className={`${td} num text-right`}>
                   {fmt(v)}
                 </td>
@@ -41,9 +68,9 @@ export function NumericTable({ report }: { report: DescriptiveReport }) {
         </tbody>
       </table>
       <p className="mt-2 text-[11px] text-muted-foreground">
-        SD and Variance use sample correction (÷ n−1). SE = SD / √n.
-        Q1, Q3 use Hyndman–Fan Type 7 interpolation (R default).
-        Skewness and kurtosis are biased Fisher–Pearson population moment estimates.
+        SD and Variance use sample correction (÷ n−1). SE = SD / √n. Q1, Q3 use Hyndman–Fan Type 7
+        interpolation (R default). Skewness and kurtosis are biased Fisher–Pearson population moment
+        estimates.
       </p>
     </div>
   );

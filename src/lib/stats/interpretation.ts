@@ -1,5 +1,11 @@
 import { fmt } from "./descriptive";
-import type { CorrelationResult, WelchResult, CrosstabResult, AnovaResult, RegressionResult } from "./advanced";
+import type {
+  CorrelationResult,
+  WelchResult,
+  CrosstabResult,
+  AnovaResult,
+  RegressionResult,
+} from "./advanced";
 import type {
   TailLatencyResult,
   SloBreachResult,
@@ -561,10 +567,7 @@ export function interpretAnova(
 
   const observed: string[] = [
     `One-way ANOVA: comparing "${numCol}" across ${k} levels of "${groupCol}" (total N = ${N}).`,
-    ...groups.map(
-      (g) =>
-        `Group "${g.name}": n = ${g.n}, mean = ${fmt(g.mean)}.`,
-    ),
+    ...groups.map((g) => `Group "${g.name}": n = ${g.n}, mean = ${fmt(g.mean)}.`),
   ];
 
   const inference: string[] = [];
@@ -578,8 +581,7 @@ export function interpretAnova(
         : `No statistically significant difference between group means at α = 0.05 (p = ${pValue.toFixed(4)}). This does not prove equality.`,
     );
     if (etaSquared !== null) {
-      const effect =
-        etaSquared >= 0.14 ? "large" : etaSquared >= 0.06 ? "medium" : "small";
+      const effect = etaSquared >= 0.14 ? "large" : etaSquared >= 0.06 ? "medium" : "small";
       inference.push(
         `Effect size: η² = ${etaSquared.toFixed(3)}, indicating a ${effect} proportion of variance explained.`,
       );
@@ -605,7 +607,13 @@ export function interpretAnova(
     "Examine within-group distributions before interpreting means.",
   ];
 
-  return { observedResults: observed, statisticalInference: inference, assumptions, limitations, recommendations };
+  return {
+    observedResults: observed,
+    statisticalInference: inference,
+    assumptions,
+    limitations,
+    recommendations,
+  };
 }
 
 export function interpretRegression(
@@ -658,5 +666,11 @@ export function interpretRegression(
     "Check for influential observations (high leverage, Cook's distance).",
   ];
 
-  return { observedResults: observed, statisticalInference: inference, assumptions, limitations, recommendations };
+  return {
+    observedResults: observed,
+    statisticalInference: inference,
+    assumptions,
+    limitations,
+    recommendations,
+  };
 }

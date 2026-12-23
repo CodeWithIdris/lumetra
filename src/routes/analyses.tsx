@@ -293,7 +293,9 @@ function Analyses() {
     if (!ds) return;
     setError(null);
     if (!anovaNumCol || !anovaGrpCol) {
-      return setError("Please select a numeric outcome variable and a categorical grouping variable.");
+      return setError(
+        "Please select a numeric outcome variable and a categorical grouping variable.",
+      );
     }
     try {
       const saved = createAnovaSavedAnalysis(ds, anovaNumCol, anovaGrpCol);
@@ -730,7 +732,8 @@ function Analyses() {
               </div>
 
               <div className="rounded border border-slate-100 bg-slate-50 p-2 text-[11px] text-slate-500 leading-relaxed">
-                ANOVA tests whether means differ across groups. Requires ≥2 groups, each with ≥1 numeric value.
+                ANOVA tests whether means differ across groups. Requires ≥2 groups, each with ≥1
+                numeric value.
               </div>
 
               <Button
@@ -783,7 +786,8 @@ function Analyses() {
               </div>
 
               <div className="rounded border border-slate-100 bg-slate-50 p-2 text-[11px] text-slate-500 leading-relaxed">
-                Estimates Y = intercept + slope × X using ordinary least squares. Requires ≥3 complete pairs.
+                Estimates Y = intercept + slope × X using ordinary least squares. Requires ≥3
+                complete pairs.
               </div>
 
               <Button
@@ -1347,14 +1351,20 @@ function Analyses() {
                   </div>
 
                   {/* Model equation */}
-                  {viewedAnalysis.results["slope"] !== null && viewedAnalysis.results["intercept"] !== null && (
-                    <div className="rounded border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-mono text-slate-800">
-                      <span className="font-semibold text-slate-600">Model: </span>
-                      {viewedAnalysis.variables[0]} = {fmt(viewedAnalysis.results["intercept"] as number | null, 4)}{" "}
-                      {typeof viewedAnalysis.results["slope"] === "number" && (viewedAnalysis.results["slope"] as number) >= 0 ? "+ " : ""}
-                      {fmt(viewedAnalysis.results["slope"] as number | null, 4)} × {viewedAnalysis.variables[1]}
-                    </div>
-                  )}
+                  {viewedAnalysis.results["slope"] !== null &&
+                    viewedAnalysis.results["intercept"] !== null && (
+                      <div className="rounded border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-mono text-slate-800">
+                        <span className="font-semibold text-slate-600">Model: </span>
+                        {viewedAnalysis.variables[0]} ={" "}
+                        {fmt(viewedAnalysis.results["intercept"] as number | null, 4)}{" "}
+                        {typeof viewedAnalysis.results["slope"] === "number" &&
+                        (viewedAnalysis.results["slope"] as number) >= 0
+                          ? "+ "
+                          : ""}
+                        {fmt(viewedAnalysis.results["slope"] as number | null, 4)} ×{" "}
+                        {viewedAnalysis.variables[1]}
+                      </div>
+                    )}
 
                   {typeof viewedAnalysis.results["note"] === "string" && (
                     <div className="rounded border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-900">

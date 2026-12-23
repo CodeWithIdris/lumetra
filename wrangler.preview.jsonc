@@ -8,11 +8,11 @@
   "rules": [
     {
       "type": "ESModule",
-      "globs": ["**/*.mjs", "**/*.js"]
-    }
+      "globs": ["**/*.mjs", "**/*.js"],
+    },
   ],
   "assets": {
     "binding": "ASSETS",
-    "directory": ".output/public"
-  }
+    "directory": ".output/public",
+  },
 }
